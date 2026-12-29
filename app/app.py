@@ -89,7 +89,7 @@ class App:
         self.toast, self.toast_until = None, 0
         self.found, self.waiting, self.have, self.wiiu, self.past, self.pads = [], [], [], None, [], []
         self.ports, self.packages, self.cias, self.slots = [], [], [], []
-        self.ps2, self.sony, self.xbox, self.big = [], [], [], []
+        self.sony, self.xbox, self.big = [], [], []
         self.hacks, self.saves, self.readers, self.drives, self.gbx, self.direct = [], [], [], [], None, []
         self.stop, self.can_stop = threading.Event(), False
         self.games = {}
@@ -171,7 +171,7 @@ class App:
     def load(self):
         core.make_folders()
         carts.tidy()                                           # what a power cut left behind
-        self.found, self.ps2 = discs.scan(), discs.apart()
+        self.found = discs.scan()
         self.ports = starters.scan()
         self.games = textures.libraries()
         self.rescan()
@@ -243,7 +243,7 @@ class App:
                 got["text"] = fn()
             finally:
                 if rescan_discs:
-                    self.found, self.ps2 = discs.scan(), discs.apart()
+                    self.found = discs.scan()
                     self.ports = starters.scan()
                 self.rescan()
 
@@ -310,17 +310,13 @@ class App:
         for f in self.found:
             items.append({"label": f["name"], "line": f["why"], "tag": discs.WANTED[f["system"]], "tick": None if f.get("stuck") else f["on"],
                           "warn": not f["on"], "act": lambda f=f: self.toggle_disc(f)})
-        for f in self.ps2:
-            items.append({"label": f["name"], "line": f"{len(f['discs'])} discs. PS2 games stay apart, and change discs in PCSX2's own menu", "tag": "PlayStation 2", "tick": None,
-                          "act": lambda f=f: self.tell(f["name"], "PCSX2 can't use playlists, so each disc keeps its own place in your list. Both use the same memory card.|"
-                                                       "When the game asks for the next disc: press Hotkey + the bottom button, choose Change Disc, and pick its file.|"
-                                                       "Some second discs also start on their own.")})
+        swap = {"label": helping.SWAP[0], "line": helping.SWAP[1], "help": True, "act": lambda: self.show_steps(*helping.SWAP)}
         for g in self.xbox:
             items.append({"label": g["name"], "line": "A full disc copy, which xemu can't start. This makes it ready", "tag": "Xbox", "warn": True, "act": lambda g=g: self.ask_xbox(g)})
         if self.big:
             items.append({"label": "Save drive space", "line": f"{len(self.big)} disc game{'s' if len(self.big) > 1 else ''}, {core.size_text(sum(g['size'] for g in self.big))} now", "help": True,
                           "act": lambda: self.show("Save drive space", "They become .chd files, which play the same", self.big_items)})
-        return items or [{"label": "Nothing to fix", "line": "No disc games here that need something.", "tick": None}]
+        return (items or [{"label": "Nothing to fix", "line": "No disc games here that need something.", "tick": None}]) + [swap]
 
     def ask_xbox(self, g):
         got = {}
@@ -594,7 +590,7 @@ class App:
                 fn(say, self.stop)
             finally:
                 say("Looking...")
-                self.found, self.ps2 = discs.scan(), discs.apart()
+                self.found = discs.scan()
                 self.rescan()
         self.stop.clear()
         self.job(work, done, busy)

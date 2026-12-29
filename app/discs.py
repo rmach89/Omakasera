@@ -68,16 +68,6 @@ def scan():
     return sorted(found, key=lambda f: (not f["on"], f["name"].lower()))
 
 
-def apart():
-    """PS2 games on several discs. PCSX2 takes no playlist, but it can change discs itself: worth saying, nothing to fix."""
-    folder, extensions = core.systems().get("ps2", (None, ()))
-    try:
-        return [f for f in scan_system("ps2", folder, extensions) if f["kind"] == "new"] if folder and folder.is_dir() else []
-    except OSError as e:
-        core.log(f"scan ps2: {e!r}")
-        return []
-
-
 def scan_system(system, root, extensions):
     listed, playlists, discs = set(), [], {}
     for folder, files in core.walk(root):

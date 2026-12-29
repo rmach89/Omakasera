@@ -202,6 +202,6 @@ def test_the_screen():
     wait(a)
     assert a.cards()[0][3] == ("1 TO FIX", True)
     a.open_discs(), a.draw(), a.act("ok"), a.draw(), a.act("right"), a.act("ok"), wait(a)
-    assert "can be played" in a.toast and [i["label"] for i in a.pages[-1]["items"]] == ["Save drive space"]
+    assert "can be played" in a.toast and [i["label"] for i in a.pages[-1]["items"]] == ["Save drive space", "How to swap discs"]
     a.act("ok"), a.draw(), a.act("ok"), a.draw(), a.act("ok"), wait(a)
     assert "1 game shrunk" in a.dialog["text"] and (R / "ps2/Blob.chd").exists()

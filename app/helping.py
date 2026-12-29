@@ -16,11 +16,11 @@ TOPICS = (
         "Choose Disc games, then Save drive space.",
         "Take the tick off games you'd like to leave alone, then choose Shrink.",
         "Tip: they become .chd files, which hold exactly the same. It only lists games whose emulator can open those.")),
-    ("Switch discs while you play", "When the game asks for the next one", (
-        "Press Hotkey + D-pad up or down to pick a disc in most emulators.",
+    SWAP := ("How to swap discs", "When a game asks for the next one", (
+        "Most systems: press Hotkey + D-pad up or down to pick the disc.",
         "Or press Hotkey + the bottom button, and open Disc Control in the menu.",
-        "PS2 games have no playlist. Press Hotkey + the bottom button, then choose Change Disc.",
-        "Tip: the hotkey is Select on most controllers.")),
+        "PS2: press Hotkey + the bottom button, choose Change Disc, and pick the file. PCSX2 can't use playlists, so its discs stay apart in your list.",
+        "Tip: the hotkey is Select by default on most controllers.")),
     ("Get a PC game or port to show up", "DOS, Windows, ScummVM, Quake and more", (
         "Copy the game's whole folder into its system's folder in roms. DOS games go in roms/dos, for example.",
         "Choose PC games & ports. What it recognizes has a tick.",

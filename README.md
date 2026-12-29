@@ -36,7 +36,13 @@ Then open **Omakasera** in **Ports**, or press **F1** and look under **Applicati
 |---|---|
 | Write a `.m3u` text file for every game, with the right line endings, or every disc shows up as its own game | Press **Fix** |
 
-PlayStation, Saturn, Mega CD, Dreamcast, PC-FX, GameCube and other systems whose emulators can swap discs. Your disc files aren't changed. The save you played last, the game's settings and its artwork come along to the new entry. It also repairs playlists with wrong line endings or names, and tells you when a disc is missing. PS2 games are listed too, but keep one entry per disc because PCSX2 can't open playlists. Choose one there to see how to change discs.
+PlayStation, Saturn, Mega CD, Dreamcast, PC-FX, GameCube and other systems whose emulators can swap discs. Your disc files aren't changed. The save you played last, the game's settings and its artwork come along to the new entry. It also repairs playlists with wrong line endings or names, and tells you when a disc is missing. PS2 is left out because PCSX2 can't open playlists.
+
+**Swapping discs while you play** (also in the app, under **Disc games**, **How to swap discs**):
+
+- Most systems: Hotkey + D-pad up or down. Or Hotkey + the bottom button, then **Disc Control**.
+- PS2: Hotkey + the bottom button, then **Change Disc**, and pick the file.
+- The hotkey is Select by default on most controllers.
 
 Save **states** stay with the old entries, because they belong to one disc.
 
