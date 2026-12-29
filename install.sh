@@ -92,7 +92,7 @@ install() {
         mkdir "$TMP/new" && tar -xzf "$TMP/omakasera.tar.gz" -C "$TMP/new" || fail "The download is damaged. Try again."
         FROM=$(echo "$TMP"/new/*/app)
     fi
-    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
+    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
         [ -s "$FROM/$f" ] || fail "$f is missing from the download."
     done
     python3 - "$FROM" <<'CHECK' || fail "The download is damaged. Try again."
@@ -112,6 +112,7 @@ CHECK
     done
     if from_bua; then echo bua; else echo github; fi > "$APP/installed-from"    # who updates it
     cp "$APP/service.sh" "$SERVICE" || fail "The service couldn't be written."
+    rm -f "$APP/title.ttf" "$APP/title-font-license.txt"    # from version 1.1
     chmod a+x "$APP/run.sh" "$SERVICE"
     batocera-services enable omakasera
     batocera-services start omakasera

@@ -23,16 +23,16 @@ def test_by_controller():
     for size in ((640, 480), (1920, 1080)):
         a = app.App(pygame.display.set_mode(size))
         wait(a)
-        assert a.cards()[0][2] == ("1 game to fix", True)
+        assert a.cards()[0][3] == ("1 TO FIX", True)
         a.act("ok"), a.draw(), a.act("ok"), wait(a)
         assert (core.ROMS / "psx/Q.m3u").exists() and a.toast == "1 game is ready"
-        a.act("back"), a.act("right"), a.act("down"), a.act("ok"), a.draw()
+        a.act("back"), [a.act("down") for _ in range(4)], a.act("ok"), a.draw()
         a.act("ok"), a.draw(), a.act("ok"), wait(a)
         assert not (core.ROMS / "psx/Q.m3u").exists()
         a.act("back"), a.act("back")
         assert not a.running
-        for i in range(4):
-            a.cards()[i][3](), a.draw()
+        for i in range(5):
+            a.cards()[i][4](), a.draw()
             for _ in range(12):
                 a.act("down"), a.act("ok"), a.draw(), a.act("back")
                 wait(a)

@@ -17,17 +17,36 @@ import pygame  # noqa: E402
 import core  # noqa: E402
 import discs  # noqa: E402
 import gameid  # noqa: E402
+import helping  # noqa: E402
+import pads  # noqa: E402
+import report  # noqa: E402
 import textures  # noqa: E402
 import update  # noqa: E402
 import wiiu  # noqa: E402
 
-INK, CREAM, GOLD, MUTED = (255, 255, 255), (255, 240, 205), (255, 200, 70), (206, 216, 240)
-EDGE, WOOD, NAVY, WELL = (22, 12, 8), (150, 78, 34), (18, 44, 92), (10, 26, 60)
-RED, GREEN, BLUE, YELLOW = (214, 40, 34), (30, 150, 74), (34, 96, 206), (240, 180, 30)
-MINT, ORANGE = (150, 255, 176), (255, 190, 104)
-LIT = {"e": RED, "s": YELLOW}
+INK, CREAM, GOLD, MUTED = (255, 255, 255), (255, 236, 196), (255, 214, 64), (176, 188, 230)
+EDGE, WOOD, NIGHT, WELL = (10, 6, 10), (150, 78, 34), (8, 6, 26), (24, 20, 58)
+CYAN, PINK, GREEN, RED, ORANGE = (64, 224, 255), (255, 62, 165), (90, 240, 130), (255, 70, 60), (255, 176, 84)
+LIT = {"e": RED, "s": GOLD}
 FONT_DIRS = ("/usr/share/fonts/dejavu", "/usr/share/fonts/truetype/dejavu")
 SHARE = "the network share"
+LETTERS = ("1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm,.?")
+# drawn dot by dot: "." is empty, a letter is a colour
+DOTS = {".": None, "w": INK, "g": (150, 160, 190), "d": (64, 72, 110), "c": CYAN, "p": PINK, "y": GOLD, "r": RED, "n": GREEN, "o": ORANGE, "k": (20, 16, 40)}
+PICTURES = {
+    "discs": ("....gggggg......", "..ggwwwwggg.....", ".gwwwcccwwwg....", ".gwwcccccwwg....", "gwwwcckkccwwgggg", "gwwcckwwkccwwwgg", "gwwcckwwkccwwwwg", "gwwwcckkccwwpwwg",
+              ".gwwcccccwwppwwg", ".gwwwcccwwgpkkwg", "..ggwwwwgggkwkpg", "....gggggwgpkkwg", "......gwwwwppwwg", ".......gwwwwwwg.", "........ggwwgg..", "..........gg...."),
+    "textures": ("dddddddddddddddd", "dccccccccccccccd", "dcccccccccyyyccd", "dccccccccyyyyycd", "dccccccccyyyyycd", "dccccwcccyyyyycd", "dcccwwwcccyyyccd", "dccwwggwcccccccd",
+                 "dcwwgggggcccwccd", "dcwgggggggcwwwcd", "dngggggggggwggwd", "dnngggggggggggnd", "dnnnnnnnnnnnnnnd", "dnnnnnnnnnnnnnnd", "dddddddddddddddd", "................"),
+    "wiiu": (".......nn.......", ".......nn.......", ".......nn.......", "....nnnnnnnn....", ".....nnnnnn.....", "......nnnn......", ".......nn.......", "................",
+             "gg............gg", "gwg..........gwg", "gwwgggggggggggwg", "gwwwwwwwwwwwwwwg", "gwwccwwwwwwwppwg", "gwwccwwwwwwwppwg", "gggggggggggggggg", "................"),
+    "pads": ("................", "................", "................", "..gggg....gggg..", ".gwwwwggggwwwwg.", "gwwwwwwwwwwwwwwg", "gwwkwwwwwwwwcwwg", "gwkkkwwddwwywrwg",
+             "gwwkwwwwwwwwnwwg", "gwwwwwwwwwwwwwwg", "gwwwwggggggwwwwg", "gwwwg......gwwwg", ".ggg........ggg.", "................", "................", "................"),
+    "undo": ("................", ".....y..........", "....yy..........", "...yyyyyyyy.....", "..yyyyyyyyyyy...", "...yyyyyyyyyyy..", "....yy....yyyy..", ".....y.....yyy..",
+             "............yyy.", "............yyy.", "...........yyyy.", "..........yyyy..", "...yyyyyyyyyyy..", "...yyyyyyyyyy...", "................", "................"),
+    "help": ("................", ".....pppppp.....", "....pppppppp....", "...ppp....ppp...", "...ppp....ppp...", "..........ppp...", ".........ppp....", "........ppp.....",
+             ".......ppp......", ".......pp.......", ".......pp.......", "................", ".......pp.......", ".......pp.......", "................", "................"),
+}
 
 
 def mix(a, b, t):
@@ -35,7 +54,7 @@ def mix(a, b, t):
 
 
 def shade(c, k):
-    return mix(c, INK, min(1, k - 1)) if k > 1 else tuple(int(v * k) for v in c)
+    return mix(c, (255, 255, 255), min(1, k - 1)) if k > 1 else tuple(int(v * k) for v in c)
 
 
 class App:
@@ -43,11 +62,12 @@ class App:
         self.screen = screen
         self.fonts, self.plates, self.buttons = {}, {}, []
         self.pages = []         # {"title", "note", "make": fn -> items, "items", "sel", "top"}; none: the home screen
-        self.home = 0
+        self.home, self.born, self.tick_no = 0, time.time(), 0
+        self.writer = None      # the on-screen keyboard: {"title", "ask", "text", "key", "done"}
         self.dialog = None      # {"title", "text", "options": [(label, fn)], "sel"}
         self.busy, self.result, self.worker = None, None, None
         self.toast, self.toast_until = None, 0
-        self.found, self.waiting, self.have, self.wiiu, self.past = [], [], [], None, []
+        self.found, self.waiting, self.have, self.wiiu, self.past, self.pads = [], [], [], None, [], []
         self.games = {}
         self.running, self.dirty = True, True
         self.newer, self.again = None, False                   # a newer release; whether to open again after closing
@@ -61,27 +81,67 @@ class App:
         self.W, self.H = w / self.s, h / self.s
         self.fonts.clear()
         self.plates.clear()
-        self.backdrop = self.sunburst(w, h)
+        self.words = {}
         with contextlib.suppress(pygame.error, OSError):
             self.icon = pygame.image.load(str(core.HERE / "icon.png")).convert_alpha()
+        self.top, self.low = 104, self.H - 54                  # the lit sign above the screen, and the buttons below it
+        self.backdrop, self.glass = self.cabinet(w, h)
+        rnd = random.Random(7)
+        self.stars = [(rnd.uniform(30, self.W - 30), rnd.uniform(self.top + 12, self.horizon() - 6), rnd.uniform(0, 6)) for _ in range(46)]
 
-    @staticmethod
-    def sunburst(w, h):
+    def horizon(self):
+        return self.top + (self.low - self.top) * .6
+
+    def cabinet(self, w, h):
+        """The arcade cabinet with its dark screen, and the scanlines and curved glass that go over everything on it."""
         img = pygame.Surface((w, h))
-        img.fill((14, 52, 122))
-        cx, cy, far = w / 2, h * .62, w + h
-        for i in range(0, 48, 2):
-            a, b = i * math.tau / 48, (i + 1) * math.tau / 48
-            pygame.draw.polygon(img, (26, 84, 172), [(cx, cy), (cx + far * math.cos(a), cy + far * math.sin(a)),
-                                                     (cx + far * math.cos(b), cy + far * math.sin(b))])
-        dark = pygame.Surface((32, 18))                        # darker towards the edges, so text stays readable
-        for y in range(18):
-            for x in range(32):
-                d = math.hypot((x - 15.5) / 16, (y - 9.5) / 9.5)
-                v = int(255 * max(.3, .84 - .42 * d))
-                dark.set_at((x, y), (v, v, v))
-        img.blit(pygame.transform.smoothscale(dark, (w, h)), (0, 0), special_flags=pygame.BLEND_RGB_MULT)
-        return img.convert()
+        img.fill(EDGE)
+        hole = self.box(20, self.top, self.W - 40, self.low - self.top)
+        self.screen_box = hole
+        dark = pygame.Surface((1, 6))
+        for i, c in enumerate(((10, 6, 34), (16, 8, 48), (34, 10, 66), (58, 12, 78), (18, 8, 44), (8, 6, 26))):
+            dark.set_at((0, i), c)
+        img.blit(pygame.transform.smoothscale(dark, hole.size), hole)
+        # the sun going down behind the grid
+        cx, hy, r = hole.centerx, round(self.horizon() * self.s), round(66 * self.s)
+        sun = pygame.Surface((2 * r, r), pygame.SRCALPHA)
+        pygame.draw.circle(sun, (255, 255, 255, 255), (r, r), r)
+        glow = pygame.Surface((1, 3))
+        for i, c in enumerate(((255, 200, 70), (255, 96, 110), (190, 40, 150))):
+            glow.set_at((0, i), c)
+        sun.blit(pygame.transform.smoothscale(glow, (2 * r, r)), (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        for i in range(5):
+            gap = max(1, round((1.5 + i) * self.s))
+            pygame.draw.rect(sun, (0, 0, 0, 0), (0, round(r * (.42 + i * .125)), 2 * r, gap))
+        sun.set_alpha(80)
+        img.blit(sun, (cx - r, hy - r))
+        for i in range(-16, 17):                               # the lines that run towards you
+            pygame.draw.aaline(img, (110, 26, 120), (cx + i * 24 * self.s, hy), (cx + i * 150 * self.s, hole.bottom))
+        img.blit(self.wood(w, round(self.top * self.s)), (0, 0))
+        img.blit(self.wood(w, h - hole.bottom), (0, hole.bottom))
+        for x in (0, hole.right):
+            img.blit(self.wood(hole.x if not x else w - hole.right, hole.h), (x, hole.y))
+        pygame.draw.rect(img, EDGE, hole.inflate(round(8 * self.s), round(8 * self.s)), round(5 * self.s), border_radius=round(14 * self.s))
+        glass = pygame.Surface(hole.size, pygame.SRCALPHA)
+        for y in range(0, hole.h, max(3, round(3 * self.s))):
+            pygame.draw.line(glass, (0, 0, 0, 62), (0, y), (hole.w, y), max(1, round(self.s)))
+        edge = pygame.Surface((24, 16), pygame.SRCALPHA)
+        for y in range(16):
+            for x in range(24):
+                d = max(abs(x - 11.5) / 11.5, abs(y - 7.5) / 7.5)
+                edge.set_at((x, y), (0, 0, 0, int(130 * max(0, d - .72) / .28)))
+        glass.blit(pygame.transform.smoothscale(edge, hole.size), (0, 0))
+        return img.convert(), glass
+
+    def wood(self, w, h, color=WOOD):
+        rnd = random.Random(w * 7 + h)
+        rows = max(4, h // max(2, round(3 * self.s)))
+        grain = pygame.Surface((max(3, w // 160 + 2), rows))
+        for y in range(rows):
+            base = rnd.uniform(.5, .95)
+            for x in range(grain.get_width()):
+                grain.set_at((x, y), shade(color, base * rnd.uniform(.94, 1.06)))
+        return pygame.transform.smoothscale(grain, (max(1, w), max(1, h)))
 
     # ------------------------------------------------------------- background work
     def load(self):
@@ -94,6 +154,7 @@ class App:
         self.waiting, self.have = textures.scan(self.games)
         self.wiiu = wiiu.scan()
         self.past = core.history()
+        self.pads = pads.scan()
 
     def job(self, fn, done=None, busy="One moment..."):
         self.busy, self.dirty = busy, True
@@ -158,7 +219,7 @@ class App:
 
     def offer_update(self):
         """When a newer release was found, ask as soon as nothing else is on screen."""
-        if not self.newer or self.busy or self.dialog or self.pages:
+        if not self.newer or self.busy or self.dialog or self.pages or self.writer:
             return
         new, self.newer = self.newer, None
 
@@ -176,19 +237,18 @@ class App:
         packs = sum(1 for p in self.waiting if not p["problem"])
         w = self.wiiu or {"move": [], "ready": [], "linked": True}
         wii = len(w["move"]) or (len(w["ready"]) if not w["linked"] else 0)
-        n = lambda k, one, many: f"{k} {one if k == 1 else many}"
+        todo = sum(p["state"] in ("new", "wrong", "helper") for p in self.pads)
         return [
-            ("Multi-disc games", "Several discs, one game",
-             (n(ready, "game to fix", "games to fix"), True) if ready else
-             (n(len(self.found), "needs a look", "need a look"), True) if self.found else ("All good", False), self.open_discs),
-            ("HD texture packs", "PS2, GameCube and Wii",
-             (n(packs, "pack to add", "packs to add"), True) if packs else
-             (n(len(self.have), "pack in use", "packs in use"), False) if self.have else ("How to add one", False), self.open_textures),
-            ("Wii U updates & DLC", "One folder, no installing",
-             (n(wii, "to set up", "to set up"), True) if wii else
-             (n(len(w["ready"]), "ready", "ready"), False) if w["ready"] else ("How to add them", False), self.open_wiiu),
-            ("Undo", "Put the last change back",
-             (n(len(self.past), "change", "changes"), False) if self.past else ("Nothing to undo", False), self.open_undo),
+            ("discs", "Multi-disc games", "Several discs become one game in your list. Saves and artwork come along.",
+             (f"{ready} TO FIX", True) if ready else (f"{len(self.found)} TO CHECK", True) if self.found else ("ALL GOOD", False), self.open_discs),
+            ("textures", "HD texture packs", "Sharper PS2, GameCube and Wii games. Drop a pack in, press a button.",
+             (f"{packs} TO ADD", True) if packs else (f"{len(self.have)} IN USE", False) if self.have else ("ADD ONE", False), self.open_textures),
+            ("wiiu", "Wii U updates & DLC", "One folder for all of them, and nothing to install.",
+             (f"{wii} TO SET UP", True) if wii else (f"{len(w['ready'])} READY", False) if w["ready"] else ("ADD SOME", False), self.open_wiiu),
+            ("pads", "Controllers", "Original controllers on raphnet adapters, and both Steam Controllers.",
+             (f"{todo} TO SET UP", True) if todo else (f"{len(self.pads)} READY", False) if self.pads else ("PLUG ONE IN", False), self.open_pads),
+            ("undo", "Undo", "Puts your last change back the way it was.", (f"{len(self.past)} SAVED", False) if self.past else ("NOTHING YET", False), self.open_undo),
+            ("help", "Help", "How everything works, and a way to reach the developer.", ("HOW TO", False), self.open_help),
         ]
 
     # ------------------------------------------------------------- multi-disc games
@@ -310,6 +370,179 @@ class App:
         items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         return items
 
+    # ------------------------------------------------------------- controllers
+    def open_pads(self):
+        self.show("Controllers", "Plug one in, then choose it. Others already work by themselves.", self.pad_items)
+
+    def pad_items(self):
+        items = []
+        for p in self.pads:
+            tick = {"ready": True, "ours": True, "yours": True}.get(p["state"])
+            items.append({"label": p["label"] + (f" x{p['count']}" if p["count"] > 1 else ""), "line": p["why"], "tick": tick,
+                          "tag": {"new": "SET UP", "wrong": "FIX", "helper": "SET UP"}.get(p["state"], ""), "hot": True,
+                          "warn": p["state"] in ("wrong", "unknown", "helper"), "act": lambda p=p: self.pick_pad(p)})
+        if not self.pads:
+            items.append({"label": "Nothing to set up", "line": "No raphnet adapter or Steam Controller is plugged in.", "tick": None})
+        items.append({"label": "Look again", "line": "After plugging something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
+        items.append({"label": "What works?", "line": "Adapters and controllers", "help": True, "act": lambda: self.tell(
+            "What works",
+            "raphnet's USB adapters for NES, SNES, N64, GameCube, Saturn, Dreamcast, PlayStation, Wii Classic, 3DO, Jaguar and Vectrex controllers, "
+            "and Valve's 2015 and 2026 Steam Controllers. Other controllers are set up in the main menu, under Controller Settings.")})
+        return items
+
+    def pick_pad(self, p):
+        state, label = p["state"], p["label"]
+        if state in ("ready", "asleep"):
+            self.tell(label, p["why"] + ".")
+        elif state == "unknown":
+            self.tell(label, "Omakasera doesn't know this one yet. Set it up in the main menu under Controller Settings, and send a report from Help so it can be added.")
+        elif state == "helper":
+            self.ask("Use the helper?", "This Batocera's Linux has no driver for the 2026 Steam Controller, so it only acts as a mouse. Batocera 44 has one, and updating "
+                     "is the better way. Until then, a small helper can make it a gamepad. It's new, and runs in the background while it's on.",
+                     ("Turn it on", lambda: self.do(pads.turn_on_helper, "Starting the helper...")), ("Not now", None))
+        elif state in ("yours", "ours"):
+            self.ask("Set it up again?", ("You set this one up yourself. This replaces your buttons, and Undo brings them back." if state == "yours" else
+                                          "It's set up already. Do it again to choose another hotkey or controller."),
+                     ("Set it up again", lambda: self.which_pad(p)), ("Leave it", None), sel=1)
+        else:
+            self.which_pad(p)
+
+    def which_pad(self, p):
+        if p["family"] == "GC and N64":
+            self.ask("Which controller is in it?", "This adapter takes both, and their buttons are different.",
+                     ("N64", lambda: self.pad_hotkey(p, "N64")), ("GameCube", lambda: self.pad_hotkey(p, "GC")))
+        else:
+            self.pad_hotkey(p, p["family"])
+
+    def pad_hotkey(self, p, kind):
+        choices = pads.HOTKEYS.get(kind, ())
+        go = lambda hotkey: self.pad_n64(p, hotkey) if kind == "N64" else self.set_pad(p, kind, hotkey, 0)
+        if not choices:
+            go(None)
+            return
+        self.ask("Pick a hotkey", f"This controller has no Select button. Hotkey + Start closes a game, so one button has to do both jobs. {choices[0][0]} is used least.",
+                 *[(name, lambda h=h: go(h)) for name, h in choices], ("None", lambda: go("none")))
+
+    def pad_n64(self, p, hotkey):
+        n = max(2, p["count"])
+        self.ask("Use it in N64 games?", f"Batocera has an N64 layout that puts the C buttons and Z in the right place. It goes by player, so it's turned on for players 1 to {n}. "
+                 "Say no if you play N64 games with another kind of controller.",
+                 ("Yes", lambda: self.set_pad(p, "N64", hotkey, n)), ("No", lambda: self.set_pad(p, "N64", hotkey, 0)))
+
+    def set_pad(self, p, kind, hotkey, n64):
+        got = {}
+
+        def work():
+            got["text"] = pads.set_up(p, kind, hotkey, n64)
+            self.rescan()
+
+        self.job(work, lambda: self.tell("It's set up", "Unplug it and plug it back in, so the menu picks it up."
+                 + (" This adapter's buttons are only known from Windows so far. If one is wrong, please send a report from Help." if p.get("untried") else "")), "Setting it up...")
+
+    # ------------------------------------------------------------- help, and reaching the developer
+    def open_help(self):
+        self.show("Help", "Choose something to see the steps", self.help_items)
+
+    def help_items(self):
+        items = [{"label": "Send to the developer", "line": "Something is wrong, or you tried something and it works", "go2": True, "act": self.open_report}]
+        items += [{"label": name, "line": line, "act": lambda t=(name, line, steps): self.show_steps(*t)} for name, line, steps in helping.TOPICS]
+        return items + [{"label": f"Omakasera {update.version()}", "line": "github.com/rmach89/Omakasera", "help": True, "act": lambda: self.tell(
+            "About", "Omakase means \"I'll leave it to you\". Unofficial, and not made by the Batocera team. Free software, GPL-2.0-or-later. "
+            "Controller buttons partly from SDL's community database and Linux's open drivers.")}]
+
+    def show_steps(self, name, line, steps):
+        items = []
+        for i, step in enumerate(steps, 1):
+            tip = step.startswith("Tip:")
+            step = step.removeprefix("Tip:").strip()
+            items.append({"text": step[0].upper() + step[1:], "mark": "TIP" if tip else str(i)})
+        self.show(name, line, lambda: items)
+
+    def open_report(self):
+        got = {}
+
+        def done():
+            if got["ready"]:
+                self.show("Send to the developer", "What is it about?", self.report_items)
+            else:
+                self.tell("Not available yet", f"Reports from Omakasera can't be received yet. Until then, you can write one at {report.ISSUES}.")
+
+        self.job(lambda: got.update(ready=report.ready()), done, "Checking...")
+
+    def report_items(self):
+        return [{"label": name, "line": line, "act": lambda n=name: self.report_kind(n)} for name, line in report.PROBLEMS]
+
+    def report_kind(self, name):
+        self.ask(name, "What do you want to tell?", ("It doesn't work", lambda: self.report_words(name, None)),
+                 ("It works!", lambda: self.report_words(name, True)), ("Cancel", None))
+
+    def report_words(self, name, worked):
+        problem = report.title(name, worked)
+        self.writer = {"title": problem, "ask": "What happened? What did you expect?" if worked is None else "What did you try it with?", "text": "", "key": (0, 0),
+                       "done": lambda text: self.report_check(problem, text)}
+
+    def report_check(self, problem, text):
+        got = {}
+
+        def done():
+            lines = report.preview(problem, report.hide_private(text, report.private_values()), got["found"]).split("\n")
+            items = [{"label": "Send", "go": True, "act": lambda: self.report_send(problem, text, got["found"])}]
+            items += [{"text": line or " ", "mark": "", "plain": True} for part in lines for line in self.wrap(part, 12, self.W - 110)][:900]
+            self.show("Check it first", "All of this becomes public on GitHub. Names, logins and addresses are hidden.", lambda: items)
+
+        self.job(lambda: got.update(found=report.collect()), done, "Collecting...")
+
+    def report_send(self, problem, text, found):
+        got = {}
+
+        def done():
+            self.pages = self.pages[:1]
+            self.tell("Thank you!", f"It was sent as number {got['sent'][0]}. Answers show up at {report.ISSUES}/{got['sent'][0]}")
+
+        self.job(lambda: got.update(sent=report.send(problem, text, found)), done, "Sending...")
+
+    # the on-screen keyboard
+    def keys(self):
+        return [list(row) for row in LETTERS] + [["Space", "Delete", "Done"]]
+
+    def write_act(self, a):
+        w, rows = self.writer, self.keys()
+        r, c = w["key"]
+        if a in ("up", "down"):
+            r2 = (r + (1 if a == "down" else -1)) % len(rows)
+            c = min(2, c // 4) if r2 == 4 and r != 4 else min(9, c * 4) if r == 4 and r2 != 4 else c
+            w["key"] = (r2, c)
+        elif a in ("left", "right"):
+            w["key"] = (r, (c + (1 if a == "right" else -1)) % len(rows[r]))
+        elif a == "ok":
+            self.type_key(rows[r][c])
+        elif a == "l1":
+            self.type_key("Delete")
+        elif a == "back":
+            self.writer = None
+
+    def type_key(self, key):
+        w = self.writer
+        if key == "Done":
+            self.writer = None
+            w["done"](w["text"].strip())
+        elif key == "Delete":
+            w["text"] = w["text"][:-1]
+        elif len(w["text"]) < report.MAX_DETAILS:
+            w["text"] += " " if key == "Space" else key
+
+    def typed(self, e):
+        """A real keyboard writes straight into it."""
+        self.dirty = True
+        if e.key == pygame.K_ESCAPE:
+            self.writer = None
+        elif e.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.type_key("Done")
+        elif e.key == pygame.K_BACKSPACE:
+            self.type_key("Delete")
+        elif e.unicode and e.unicode.isprintable():
+            self.type_key(e.unicode)
+
     # ------------------------------------------------------------- undo
     def open_undo(self):
         self.show("Undo", "Goes back one change at a time, newest first", self.undo_items)
@@ -348,13 +581,14 @@ class App:
                 if fn:
                     fn()
             return
+        if self.writer:
+            self.write_act(a)
+            return
         if not self.pages:
-            if a in ("left", "right"):
-                self.home ^= 1
-            elif a in ("up", "down"):
-                self.home ^= 2
+            if a in ("up", "down"):
+                self.home = (self.home + (1 if a == "down" else -1)) % 6
             elif a == "ok":
-                self.cards()[self.home][3]()
+                self.cards()[self.home][4]()
             elif a == "back":
                 self.running = False
             return
@@ -380,45 +614,62 @@ class App:
                 return
 
     # ------------------------------------------------------------- drawing
-    def font(self, size, bold=False):
+    def font(self, size, kind=""):
+        """kind: "pixel" for headings, "label" for names, "" for reading."""
         px = max(9, round(size * self.s))
-        if (px, bold) not in self.fonts:
-            path = next((f"{d}/DejaVuSans-Bold.ttf" for d in FONT_DIRS if os.path.exists(f"{d}/DejaVuSans-Bold.ttf")), None)
-            title = str(core.HERE / "title.ttf")
-            self.fonts[px, bold] = pygame.font.Font(title if bold and os.path.exists(title) else path, px)
-        return self.fonts[px, bold]
+        if (px, kind) not in self.fonts:
+            own = str(core.HERE / f"{kind}.ttf")
+            path = own if kind and os.path.exists(own) else next((f"{d}/DejaVuSans-Bold.ttf" for d in FONT_DIRS if os.path.exists(f"{d}/DejaVuSans-Bold.ttf")), None)
+            self.fonts[px, kind] = pygame.font.Font(path, px)
+        return self.fonts[px, kind]
 
     def box(self, x, y, w, h):
         s = self.s
         return pygame.Rect(round(x * s), round(y * s), round(w * s), round(h * s))
 
-    def width(self, text, size, bold=False):
-        return self.font(size, bold).size(text)[0] / self.s
+    def width(self, text, size, kind=""):
+        return self.font(size, kind).size(text)[0] / self.s
 
-    def fit(self, text, size, w, bold=False):
-        if self.width(text, size, bold) <= w:
+    def fit(self, text, size, w, kind=""):
+        if self.width(text, size, kind) <= w:
             return text
-        while text and self.width(text + "…", size, bold) > w:
+        dots = "..." if kind else "…"
+        while text and self.width(text + dots, size, kind) > w:
             text = text[:-1]
-        return text.rstrip() + "…"
+        return text.rstrip() + dots
 
-    def text(self, text, x, y, size=16, color=INK, bold=False, w=None, align="left"):
-        if w:
-            text = self.fit(text, size, w, bold)
-        font = self.font(size, bold)
-        img = font.render(text, True, color)
+    def text(self, text, x, y, size=16, color=INK, kind="", w=None, align="left", shadow=EDGE):
+        if kind == "label" and any(ord(c) > 0x24F for c in text):    # the pixel letters are Latin only
+            kind, size = "", size * .66
+        key = (text, size, color, kind, w, shadow)
+        if key not in self.words:
+            if len(self.words) > 500:
+                self.words.clear()
+            shown = self.fit(text, size, w, kind) if w else text
+            font, d = self.font(size, kind), max(1, round(size * self.s / 13))
+            face = font.render(shown, kind != "pixel", color)
+            img = pygame.Surface((face.get_width() + d, face.get_height() + d), pygame.SRCALPHA)
+            img.blit(font.render(shown, kind != "pixel", shadow), (d, d))
+            img.blit(face, (0, 0))
+            self.words[key] = img
+        img = self.words[key]
         px = x * self.s - (img.get_width() / 2 if align == "center" else img.get_width() if align == "right" else 0)
-        pos, d = (round(px), round(y * self.s)), max(1, round(size * self.s / 14))
-        self.screen.blit(font.render(text, True, EDGE), (pos[0] + d, pos[1] + d))
-        self.screen.blit(img, pos)
+        self.screen.blit(img, (round(px), round(y * self.s)))
 
-    def wrap(self, text, size, w):
+    def wrap(self, text, size, w, kind=""):
         lines = []
         for part in text.split("|"):
             line = ""
             for word in part.split():
+                while self.width(word, size, kind) > w:        # a long path
+                    cut = next(n for n in range(len(word), 0, -1) if n == 1 or self.width(word[:n], size, kind) <= w)
+                    if line:
+                        lines.append(line)
+                        line = ""
+                    lines.append(word[:cut])
+                    word = word[cut:]
                 trial = f"{line} {word}".strip()
-                if line and self.width(trial, size) > w:
+                if line and self.width(trial, size, kind) > w:
                     lines.append(line)
                     line = word
                 else:
@@ -426,184 +677,311 @@ class App:
             lines.append(line)
         return lines
 
-    def plate(self, color, x, y, w, h, r=12, edge=EDGE, border=3, wood=False):
+    def frame(self, x, y, w, h, color, fill=None, border=2.5, glow=False):
+        """A box with stepped corners, the way old consoles drew them."""
         rc = self.box(x, y, w, h)
-        key = (color, rc.size, r, edge, border, wood)
+        key = ("frame", rc.size, color, fill, border, glow)
         if key not in self.plates:
-            if len(self.plates) > 120:
+            if len(self.plates) > 160:
                 self.plates.clear()
-            W, H = rc.size
-            b, rad = max(1, round(border * self.s)), round(r * self.s)
-            if wood:                                           # noise stretched along the grain
-                rnd = random.Random(W * 7 + H)
-                rows = max(4, H // max(2, round(3 * self.s)))
-                grain = pygame.Surface((max(3, W // 160 + 2), rows))
-                for gy in range(rows):
-                    base = rnd.uniform(.74, 1.12)
-                    for gx in range(grain.get_width()):
-                        grain.set_at((gx, gy), shade(color, base * rnd.uniform(.94, 1.06)))
-                face = pygame.transform.smoothscale(grain, (W, H)).convert_alpha()
-            else:
-                ramp = pygame.Surface((1, 4))
-                for i, k in enumerate((1.22, 1.04, .92, .76)):
-                    ramp.set_at((0, i), shade(color, k))
-                face = pygame.transform.smoothscale(ramp, (W, H)).convert_alpha()
-            hole = pygame.Surface((W, H), pygame.SRCALPHA)
-            pygame.draw.rect(hole, (255, 255, 255, 255), (b, b, W - 2 * b, H - 2 * b), border_radius=max(0, rad - b))
-            face.blit(hole, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
-            out = pygame.Surface((W, H), pygame.SRCALPHA)
-            pygame.draw.rect(out, edge, (0, 0, W, H), border_radius=rad)
-            out.blit(face, (0, 0))
-            line = max(1, round(1.5 * self.s))
-            pygame.draw.rect(out, shade(color, 1.5), (rad, b, max(1, W - 2 * rad), line))
-            self.plates[key] = out
-        self.screen.blit(self.plates[key], rc)
+            b = max(2, round(border * self.s))
+            pad = 3 * b if glow else 0
+            img = pygame.Surface((rc.w + 2 * pad, rc.h + 2 * pad), pygame.SRCALPHA)
+            if glow:
+                for i, a in ((3, 26), (2, 46), (1, 80)):
+                    pygame.draw.rect(img, (*color, a), (pad - i * b, pad - i * b, rc.w + 2 * i * b, rc.h + 2 * i * b), border_radius=2 * b)
+            W, H, o = rc.w, rc.h, pad
+            for grow, c in ((0, color), (b, (*(fill or WELL), 255))):
+                g = grow
+                pygame.draw.rect(img, c, (o + 2 * b, o + g, W - 4 * b, H - 2 * g))
+                pygame.draw.rect(img, c, (o + b + g, o + b, W - 2 * b - 2 * g, H - 2 * b))
+                pygame.draw.rect(img, c, (o + g, o + 2 * b, W - 2 * g, H - 4 * b))
+            self.plates[key] = (img, pad)
+        img, pad = self.plates[key]
+        self.screen.blit(img, (rc.x - pad, rc.y - pad))
         return rc
 
-    def rivet(self, x, y):
-        c, r = (round(x * self.s), round(y * self.s)), max(2, round(5 * self.s))
-        pygame.draw.circle(self.screen, EDGE, c, r + max(1, round(self.s)))
-        pygame.draw.circle(self.screen, (150, 150, 156), c, r)
-        pygame.draw.circle(self.screen, (240, 240, 244), (c[0] - r // 3, c[1] - r // 3), max(1, r // 2))
+    def picture(self, name, x, y, size):
+        px = max(1, round(size * self.s / 16))
+        key = ("dots", name, px)
+        if key not in self.plates:
+            img = pygame.Surface((16 * px, 16 * px), pygame.SRCALPHA)
+            for j, row in enumerate(PICTURES[name]):
+                for i, c in enumerate(row):
+                    if DOTS[c]:
+                        img.fill(DOTS[c], (i * px, j * px, px, px))
+            self.plates[key] = img
+        self.screen.blit(self.plates[key], (round(x * self.s), round(y * self.s)))
 
     def tick(self, x, y, on, size=26):
-        self.plate(GREEN if on else WELL, x, y, size, size, 6, border=2)
+        self.frame(x, y, size, size, GREEN if on else (96, 104, 150), (14, 60, 40) if on else NIGHT, 2)
         if on:
-            p = [((x + size * a) * self.s, (y + size * b) * self.s) for a, b in ((.24, .52), (.43, .72), (.78, .28))]
-            pygame.draw.lines(self.screen, INK, False, p, max(2, round(size * .14 * self.s)))
+            p = [((x + size * a) * self.s, (y + size * b) * self.s) for a, b in ((.26, .52), (.44, .72), (.76, .3))]
+            pygame.draw.lines(self.screen, GREEN, False, p, max(2, round(size * .13 * self.s)))
 
-    def pill(self, text, right, y, color, size=13):
-        w = self.width(text, size, True) + 22
-        self.plate(color, right - w, y, w, 26, 13, border=2)
-        self.text(text, right - w / 2, y + 13 - size * .62, size, INK, True, align="center")
+    def tag(self, text, right, y, color, size=9):
+        w = self.width(text, size, "pixel") + 18
+        self.frame(right - w, y, w, 24, color, shade(color, .3), 2)
+        self.text(text, right - w / 2, y + 12 - size * .5, size, INK, "pixel", align="center")
         return w
 
-    def hints(self, items):
-        self.plate(WOOD, 16, self.H - 50, self.W - 32, 40, 12, wood=True)
-        x, y = 38, self.H - 30
-        for which, key, label, action in items:
-            start = x
-            if which in LIT:                                   # lit by position, so it's right for any pad's letters
-                for name, dx, dy in (("n", 0, -8), ("s", 0, 8), ("w", -8, 0), ("e", 8, 0)):
-                    c, on = (round((x + 8 + dx) * self.s), round((y + dy) * self.s)), name == which
-                    pygame.draw.circle(self.screen, EDGE, c, round((6 if on else 4.4) * self.s))
-                    pygame.draw.circle(self.screen, LIT[name] if on else (120, 110, 110), c, round((4.6 if on else 3) * self.s))
-                x += 28
-            self.text(key, x, y - 7, 11, CREAM)
-            x += self.width(key, 11) + 8
-            self.text(label, x, y - 10, 16, INK, True)
-            x += self.width(label, 16, True) + 30
-            self.buttons.append((self.box(start, y - 19, x - start - 14, 38), lambda a=action: self.act(a)))
+    def moving(self):
+        """Seconds since the start, for everything that blinks or moves."""
+        return time.time() - self.born
 
-    def draw(self):
+    def behind(self):
+        """The cabinet, the stars and the grid that rolls towards you."""
         self.screen.blit(self.backdrop, (0, 0))
-        self.buttons = []
-        self.draw_page(self.pages[-1]) if self.pages else self.draw_home()
-        if self.toast:
-            w = min(self.W - 60, self.width(self.toast, 16) + 48)
-            self.plate(GREEN, (self.W - w) / 2, self.H - 100, w, 40, 20, edge=INK)
-            self.text(self.toast, self.W / 2, self.H - 89, 16, INK, w=w - 30, align="center")
-        if self.dialog or self.busy:
-            veil = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
-            veil.fill((4, 8, 24, 170))
-            self.screen.blit(veil, (0, 0))
-            self.buttons = []
-        if self.busy:
-            w = max(320, self.width(self.busy, 20, True) + 70)
-            self.plate(WOOD, (self.W - w) / 2, self.H / 2 - 40, w, 80, 16, wood=True, border=4)
-            self.text(self.busy, self.W / 2, self.H / 2 - 13, 20, CREAM, True, align="center")
-        elif self.dialog:
-            self.draw_dialog()
-        pygame.display.flip()
+        t, hole = self.moving(), self.screen_box
+        for x, y, phase in self.stars:
+            v = .35 + .65 * abs(math.sin(t * .8 + phase))
+            d = max(1, round(1.6 * self.s))
+            self.screen.fill(tuple(int(c * v) for c in (170, 190, 255)), (round(x * self.s), round(y * self.s), d, d))
+        top = self.horizon() * self.s
+        depth = hole.bottom - top
+        for i in range(9):
+            k = ((i + t * .45) % 9) / 9
+            y = round(top + depth * k ** 2.4)
+            c = tuple(int(v * (.25 + .6 * k)) for v in (190, 44, 170))
+            pygame.draw.line(self.screen, c, (hole.x, y), (hole.right - 1, y), max(1, round(self.s * (.7 + k))))
 
-    def draw_home(self):
-        big = min(172, self.H * .29)
-        px = round(big * self.s)
+    def marquee(self):
+        """The lit sign on top, with its running lights."""
+        w, h, t = self.W - 40, self.top - 20, self.moving()
+        self.frame(20, 8, w, h, GOLD, (46, 12, 66), 3)
+        px = round((h - 14) * self.s)
         if hasattr(self, "icon"):
             key = ("icon", px)
             if key not in self.plates:
                 self.plates[key] = pygame.transform.smoothscale(self.icon, (px, px))
-            self.screen.blit(self.plates[key], (round(30 * self.s), round(16 * self.s)))
-        x = big + 54
-        self.text("Omakasera", x, 38, 44, CREAM, True)
-        self.text(core.TAGLINE, x, 94, 21, GOLD, True)
-        self.text("Pick a job. Changed your mind? Undo it.", x, 128, 15, MUTED, w=self.W - x - 20)
-        top, gap = big + 34, 16
-        w, h = (self.W - 60 - gap) / 2, (self.H - top - 64 - gap) / 2
-        for i, (name, line, (status, alert), fn) in enumerate(self.cards()):
-            cx, cy = 30 + (i % 2) * (w + gap), top + (i // 2) * (h + gap)
-            on = i == self.home
-            rc = self.plate(WOOD if not on else (184, 98, 42), cx, cy, w, h, 14, edge=GOLD if on else EDGE, border=5 if on else 4, wood=True)
-            for rx, ry in ((14, 14), (w - 14, 14), (14, h - 14), (w - 14, h - 14)):
-                self.rivet(cx + rx, cy + ry)
-            self.text(name, cx + 32, cy + h * .15, 23, CREAM, True, w=w - 60)
-            self.text(line, cx + 32, cy + h * .15 + 33, 14, INK, w=w - 60)
-            if self.wiiu is not None:
-                pw = self.width(status, 14, True) + 22
-                self.pill(status, cx + 30 + pw, cy + h - 42, RED if alert else NAVY, 14)
+            self.screen.blit(self.plates[key], (round(34 * self.s), round(15 * self.s)))
+        mid = 34 + h + (w - h - 20) / 2
+        room = w - h - 60
+        size = next((n for n in (40, 36, 32, 28, 24) if self.width("OMAKASERA", n, "pixel") <= room), 20)
+        for dx, dy, c in ((-1.5, 0, PINK), (1.5, 0, CYAN)):
+            self.text("OMAKASERA", mid + dx, 8 + h / 2 - size * .78 + dy, size, c, "pixel", align="center")
+        self.text("OMAKASERA", mid, 8 + h / 2 - size * .78, size, CREAM, "pixel", align="center")
+        self.text("LEAVE IT TO ME", mid, 8 + h / 2 + size * .46, 11, GOLD, "pixel", align="center")
+        n = int(w // 26)
+        for i in range(n):
+            for y, k in ((8, i), (8 + h, -i)):
+                on = int(t * 6 + k) % 3 == 0
+                c = (round((20 + 13 + i * (w - 26) / max(1, n - 1)) * self.s), round(y * self.s))
+                pygame.draw.circle(self.screen, EDGE, c, max(2, round(4.4 * self.s)))
+                pygame.draw.circle(self.screen, (255, 244, 190) if on else (150, 86, 20), c, max(2, round(3.2 * self.s)))
+
+    def hints(self, items):
+        """The arcade buttons under the screen, lit by position so it's right for any pad's letters."""
+        x, y = 40, self.H - 26
+        for which, name, label, action in items:
+            start, color, down = x, LIT[which], 0
+            c, r = (round((x + 15) * self.s), round((y + down) * self.s)), 15 * self.s
+            pygame.draw.circle(self.screen, EDGE, (c[0], c[1] + round(2 * self.s)), round(r + 2 * self.s))
+            pygame.draw.circle(self.screen, shade(color, .5), (c[0], c[1] + round(1.5 * self.s)), round(r))
+            pygame.draw.circle(self.screen, color, c, round(r - 2 * self.s))
+            pygame.draw.circle(self.screen, shade(color, 1.55), (c[0] - round(4 * self.s), c[1] - round(5 * self.s)), round(3.4 * self.s))
+            x += 40
+            self.text(label, x, y - 7, 13, CREAM, "pixel")
+            x += self.width(label, 13, "pixel") + 10
+            self.text(name, x, y - 6, 11, (222, 190, 150))
+            x += self.width(name, 11) + 34
+            self.buttons.append((self.box(start, y - 20, x - start - 24, 40), lambda a=action: self.act(a)))
+        # the arrows of the D-pad, for people who don't know which way things go
+        px, py = self.W - 58, y
+        for dx, dy in ((0, 0), (0, -10), (0, 10), (-10, 0), (10, 0)):
+            self.screen.fill((36, 30, 34), self.box(px + dx - 5.4, py + dy - 5.4, 10.8, 10.8))
+        self.text("MOVE", px - 20, y - 5, 10, CREAM, "pixel", align="right")
+
+    def draw(self):
+        self.buttons = []
+        self.behind()
+        self.screen.set_clip(self.screen_box)
+        if self.pages:
+            self.draw_page(self.pages[-1])
+        else:
+            self.draw_home()
+        if self.writer:
+            self.buttons = []
+            self.dim()
+            self.draw_writer()
+        if self.toast:
+            w = min(self.W - 90, self.width(self.toast, 15) + 48)
+            self.frame((self.W - w) / 2, self.low - 52, w, 38, GREEN, (10, 48, 34), 2.5, glow=True)
+            self.text(self.toast, self.W / 2, self.low - 43, 15, INK, w=w - 30, align="center")
+        if self.dialog or self.busy:
+            self.dim()
+            self.buttons = []
+        if self.busy:
+            w = max(300, self.width(self.busy, 13, "pixel") + 70)
+            y = (self.top + self.low) / 2
+            self.frame((self.W - w) / 2, y - 42, w, 84, CYAN, NIGHT, 3, glow=True)
+            self.text(self.busy, self.W / 2, y - 18, 13, INK, "pixel", align="center")
+            for i in range(8):                                 # a row of lights while it works
+                on = int(self.moving() * 8) % 8 >= i
+                self.screen.fill(CYAN if on else (34, 44, 90), self.box(self.W / 2 - 68 + i * 17, y + 12, 13, 9))
+        elif self.dialog:
+            self.draw_dialog()
+        self.screen.set_clip(None)
+        self.screen.blit(self.glass, self.screen_box)
+        self.marquee()
+        if self.busy:
+            pass
+        elif self.dialog or self.pages or self.writer:
+            self.hints([("e", "Enter", "PRESS" if self.writer else "SELECT", "ok"), ("s", "Esc", "BACK", "back")])
+        else:
+            self.hints([("e", "Enter", "START", "ok"), ("s", "Esc", "QUIT", "back")])
+        pygame.display.flip()
+
+    def dim(self):
+        key = ("dim", self.screen_box.size)
+        if key not in self.plates:
+            veil = pygame.Surface(self.screen_box.size, pygame.SRCALPHA)
+            veil.fill((4, 2, 18, 178))
+            self.plates[key] = veil
+        self.screen.blit(self.plates[key], self.screen_box)
+
+    def draw_home(self):
+        cards, t = self.cards(), self.moving()
+        x0, y0, room = 38, self.top + 40, self.low - self.top - 74
+        wide = self.W - 76
+        side = min(270, wide * .34)
+        w, row = wide - side - 16, min(56, room / len(cards))
+        self.text("SELECT A JOB", x0 + 4, self.top + 17, 11, CYAN, "pixel")
+        for i, (pic, name, line, (status, alert), fn) in enumerate(cards):
+            y, on = y0 + i * row, i == self.home
+            color = GOLD if on else (74, 66, 140)
+            rc = self.frame(x0, y, w, row - 6, color, (70, 22, 92) if on else (16, 12, 44), 3 if on else 2, glow=on)
             self.buttons.append((rc, lambda i=i, fn=fn: (setattr(self, "home", i), fn())))
-        self.hints([("e", "Enter", "Open", "ok"), ("s", "Esc", "Quit", "back")])
+            size = row - 20
+            self.picture(pic, x0 + 14, y + 7, size)
+            right = x0 + w - 12
+            if self.wiiu is not None:
+                right -= self.tag(status, right, y + (row - 30) / 2, RED if alert else (92, 100, 170), 8) + 10
+            shift = 3 * abs(math.sin(t * 4)) if on else 0
+            self.text(name, x0 + size + 26 + shift, y + (row - 6) / 2 - 14, 26, INK if on else CREAM, "label", w=right - x0 - size - 28)
+        # the cabinet's little instruction card for what's selected
+        pic, name, line, _, _ = cards[self.home]
+        sx, h = x0 + w + 16, row * len(cards) - 6
+        self.frame(sx, y0, side, h, PINK, NIGHT, 2.5)
+        big = min(120, h * .4)
+        self.picture(pic, sx + (side - big) / 2, y0 + 18 + 3 * math.sin(t * 2), big)
+        y = y0 + big + 34
+        for part in self.wrap(name.upper(), 11, side - 24, "pixel"):
+            self.text(part, sx + side / 2, y, 11, GOLD, "pixel", align="center")
+            y += 17
+        y += 6
+        for part in self.wrap(line, 13, side - 28):
+            if y < y0 + h - 34:
+                self.text(part, sx + side / 2, y, 13, INK, align="center")
+            y += 18
+        if int(t * 1.6) % 2 and not self.busy:
+            self.text("PRESS START", sx + side / 2, y0 + h - 26, 10, CYAN, "pixel", align="center")
 
     def draw_page(self, page):
-        self.plate(WOOD, 16, 12, self.W - 32, 72, 14, wood=True, border=4)
-        self.rivet(32, 28), self.rivet(self.W - 32, 28)
-        self.text(page["title"], 50, 20, 27, CREAM, True, w=self.W - 100)
-        self.text(page["note"], 50, 55, 14, INK, w=self.W - 100)
-        items, row, y0 = page["items"], 60, 94
-        fits = max(1, int((self.H - y0 - 58) // row))
-        page["top"] = max(0, min(max(page["top"], page["sel"] - fits + 1), page["sel"], max(0, len(items) - fits)))
-        for i, it in enumerate(items[page["top"]:page["top"] + fits], page["top"]):
-            y, on = y0 + (i - page["top"]) * row, i == page["sel"]
-            color = GREEN if it.get("go") else BLUE if on else NAVY
-            rc = self.plate(color, 24, y, self.W - 60, row - 6, 12, edge=GOLD if on else EDGE, border=4 if on else 3)
-            self.buttons.append((rc, lambda i=i: (page.update(sel=i), self.act("ok"))))
-            if it.get("go"):
-                self.text(it["label"], self.W / 2 - 6, y + 15, 20, INK, True, align="center")
-                continue
-            x, right = 46, self.W - 54
-            if it.get("tick") is not None:
-                self.tick(44, y + 14, it["tick"])
-                x = 84
-            if it.get("tag"):
-                right -= self.pill(it["tag"], right, y + 14, RED if it["tag"] == "Undo" else (70, 84, 120)) + 12
-            if it.get("new"):
-                right -= self.pill("Add", right, y + 14, GREEN) + 12
-            self.text(it["label"], x, y + 7, 17, MUTED if it.get("dim") else CREAM if it.get("help") else INK, True, w=right - x)
-            self.text(it.get("line", ""), x, y + 31, 13, ORANGE if it.get("warn") else MUTED, w=right - x)
-        if len(items) > fits:
-            h = self.H - y0 - 64
-            self.plate(WELL, self.W - 28, y0, 12, h, 6, border=2)
-            self.plate(GOLD, self.W - 28, y0 + h * page["top"] / len(items), 12, max(20, h * fits / len(items)), 6, border=2)
-        self.hints([("e", "Enter", "Choose", "ok"), ("s", "Esc", "Back", "back")])
+        self.text(self.fit(page["title"].upper(), 17, self.W - 90, "pixel"), 42, self.top + 17, 17, GOLD, "pixel")
+        self.text(page["note"], 42, self.top + 42, 13, INK, w=self.W - 90)
+        items, y0, bottom = page["items"], self.top + 68, self.low - 14
+        tall = [self.height(it) for it in items]
+        top, sel = page["top"], page["sel"]
+        top = min(top, sel)
+        while sum(tall[top:sel + 1]) > bottom - y0 and top < sel:
+            top += 1
+        while top and sum(tall[top - 1:]) <= bottom - y0:
+            top -= 1
+        page["top"], y, last = top, y0, len(items)
+        for i in range(top, len(items)):
+            if y + tall[i] > bottom + 4:
+                last = i
+                break
+            self.draw_row(page, i, y, tall[i])
+            y += tall[i]
+        if top or last < len(items):
+            h = bottom - y0
+            self.frame(self.W - 46, y0, 14, h, (74, 66, 140), NIGHT, 2)
+            self.screen.fill(GOLD, self.box(self.W - 42, y0 + 4 + (h - 8) * top / len(items), 6, max(14, (h - 8) * (last - top) / len(items))))
+
+    def height(self, it):
+        if it.get("plain"):
+            return 18
+        return len(self.wrap(it["text"], 15, self.W - 170)) * 21 + 20 if "text" in it else 58
+
+    def draw_row(self, page, i, y, h):
+        it, on = page["items"][i], i == page["sel"]
+        full = self.W - 96
+        if it.get("plain"):
+            self.text(it["text"], 46, y, 12, INK if on else MUTED)
+            return
+        if "text" in it:
+            self.frame(40, y, full, h - 6, GOLD if on else (74, 66, 140), (16, 12, 44), 2)
+            self.text(it["mark"], 66, y + 13, 14 if len(it["mark"]) < 3 else 9, CYAN if it["mark"] == "TIP" else GOLD, "pixel", align="center")
+            for n, line in enumerate(self.wrap(it["text"], 15, self.W - 170)):
+                self.text(line, 94, y + 8 + n * 21, 15, INK)
+            return
+        green = it.get("go")
+        color = GOLD if on else GREEN if green else CYAN if it.get("go2") else (74, 66, 140)
+        rc = self.frame(40, y, full, h - 6, color, (12, 78, 50) if green else (70, 22, 92) if on else (16, 12, 44), 3 if on else 2, glow=on)
+        self.buttons.append((rc, lambda: (page.update(sel=i), self.act("ok"))))
+        if green:
+            self.text(it["label"].upper(), 40 + full / 2, y + (h - 6) / 2 - 7, 14, INK, "pixel", align="center")
+            return
+        x, right = 58, 40 + full - 12
+        if it.get("tick") is not None:
+            self.tick(54, y + 13, it["tick"])
+            x = 92
+        if it.get("tag"):
+            hot = it.get("hot") or it["tag"] == "Undo"
+            right -= self.tag(it["tag"].upper(), right, y + 14, RED if hot else (92, 100, 170), 8) + 10
+        if it.get("new"):
+            right -= self.tag("ADD", right, y + 14, GREEN, 8) + 10
+        self.text(it["label"], x, y + 3, 25, MUTED if it.get("dim") else CYAN if it.get("help") or it.get("go2") else INK, "label", w=right - x)
+        self.text(it.get("line", ""), x, y + 30, 12, ORANGE if it.get("warn") else MUTED, w=right - x)
 
     def draw_dialog(self):
         d = self.dialog
-        w = min(self.W - 40, 700)
-        lines, title = self.wrap(d["text"], 16, w - 72), self.wrap(d["title"], 22, w - 72)
-        h = 34 + len(title) * 30 + len(lines) * 24 + 86
-        x, y = (self.W - w) / 2, max(6, (self.H - h) / 2)
-        self.plate(WOOD, x, y, w, h, 18, wood=True, border=5)
-        for rx, ry in ((18, 18), (w - 18, 18), (18, h - 18), (w - 18, h - 18)):
-            self.rivet(x + rx, y + ry)
-        ty = y + 24
+        w = min(self.W - 70, 720)
+        lines, title = self.wrap(d["text"], 15, w - 60), self.wrap(d["title"], 15, w - 60, "pixel")
+        h = 40 + len(title) * 22 + len(lines) * 21 + 74
+        x, y = (self.W - w) / 2, max(self.top + 8, (self.top + self.low - h) / 2)
+        self.frame(x, y, w, h, PINK, NIGHT, 3, glow=True)
+        ty = y + 22
         for line in title:
-            self.text(line, self.W / 2, ty, 22, GOLD, True, w=w - 60, align="center")
-            ty += 30
-        ty += 6
-        self.plate(NAVY, x + 22, ty - 6, w - 44, len(lines) * 24 + 14, 10)
+            self.text(line, self.W / 2, ty, 15, GOLD, "pixel", align="center")
+            ty += 22
+        ty += 8
         for line in lines:
-            self.text(line, self.W / 2, ty + 1, 16, GOLD if line.startswith("updates_dlc/") else INK, w=w - 56, align="center")
-            ty += 24
+            self.text(line, self.W / 2, ty, 15, CYAN if line.startswith("updates_dlc/") else INK, align="center")
+            ty += 21
         n = len(d["options"])
-        bw = min(210, (w - 60 - 12 * (n - 1)) / n)
-        bx = (self.W - n * bw - 12 * (n - 1)) / 2
+        size = next((s for s in (12, 11, 10, 9, 8) if all(self.width(o[0].upper(), s, "pixel") + 26 <= (w - 40) / n - 10 for o in d["options"])), 8)
+        bw = min(230, (w - 40 - 10 * (n - 1)) / n)
+        bx = (self.W - n * bw - 10 * (n - 1)) / 2
         for i, (label, fn) in enumerate(d["options"]):
             on = i == d["sel"]
-            rc = self.plate(BLUE if on else (70, 84, 120), bx, y + h - 62, bw, 42, 21, edge=GOLD if on else EDGE, border=4 if on else 3)
-            size = next((s for s in (17, 15, 13) if self.width(label, s, True) <= bw - 20), 12)
-            self.text(label, bx + bw / 2, y + h - 41 - size * .64, size, INK, True, w=bw - 14, align="center")
+            rc = self.frame(bx, y + h - 60, bw, 42, GOLD if on else (92, 100, 170), (112, 28, 96) if on else (22, 18, 58), 3 if on else 2, glow=on)
+            self.text(label.upper(), bx + bw / 2, y + h - 39 - size * .5, size, INK, "pixel", w=bw - 12, align="center")
             self.buttons.append((rc, lambda i=i: (d.update(sel=i), self.act("ok"))))
-            bx += bw + 12
+            bx += bw + 10
+
+    def draw_writer(self):
+        w = self.writer
+        x, y, wide = 40, self.top + 14, self.W - 80
+        high = self.low - self.top - 28
+        self.frame(x, y, wide, high, PINK, NIGHT, 3)
+        self.text(self.fit(w["title"].upper(), 12, wide - 40, "pixel"), x + 20, y + 16, 12, GOLD, "pixel")
+        self.text(w["ask"], x + 20, y + 38, 13, INK, w=wide - 40)
+        self.frame(x + 18, y + 60, wide - 36, 74, CYAN, (10, 14, 40), 2)
+        lines = self.wrap(w["text"] + ("_" if int(self.moving() * 2) % 2 else " "), 14, wide - 64)[-3:]
+        for i, line in enumerate(lines):
+            self.text(line, x + 32, y + 68 + i * 20, 14, INK)
+        rows = self.keys()
+        ky, step = y + 144, (high - 154) / 5
+        for r, row in enumerate(rows):
+            kw = (wide - 36) / len(row)
+            for c, k in enumerate(row):
+                on = w["key"] == (r, c)
+                rc = self.frame(x + 18 + c * kw, ky + r * step, kw - 6, step - 6, GOLD if on else (74, 66, 140), (112, 28, 96) if on else (22, 18, 58), 2.5 if on else 2)
+                self.text(k.upper() if len(k) > 1 else k, x + 18 + c * kw + kw / 2 - 3, ky + r * step + (step - 6) / 2 - 6, 11 if len(k) > 1 else 13, INK, "pixel", align="center")
+                self.buttons.append((rc, lambda r=r, c=c: (w.update(key=(r, c)), self.type_key(self.keys()[r][c]))))
 
 
 class Pads:
@@ -711,6 +1089,8 @@ def main():
         for e in pygame.event.get():
             if e.type == pygame.QUIT:
                 app.running = False
+            elif e.type == pygame.KEYDOWN and app.writer and not app.busy and e.key not in (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT):
+                app.typed(e)
             elif e.type == pygame.KEYDOWN and e.key in KEYS:
                 app.act(KEYS[e.key])
             elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
@@ -728,7 +1108,8 @@ def main():
         app.offer_update()
         if app.toast and time.time() > app.toast_until:
             app.toast, app.dirty = None, True
-        if app.dirty:
+        app.tick_no += 1
+        if app.dirty or not app.tick_no % 2:                   # the lights and the grid keep moving
             app.dirty = False
             app.draw()
         clock.tick(30)

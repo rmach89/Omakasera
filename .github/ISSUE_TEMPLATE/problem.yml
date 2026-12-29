@@ -1,0 +1,10 @@
+name: Something doesn't work
+description: The easiest way is in the app. Open Help, then Send to the developer. It adds the logs for you.
+body:
+  - type: textarea
+    attributes: {label: What happened?, description: What did you do, and what did you expect?}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Batocera version, placeholder: "44"}
+  - type: textarea
+    attributes: {label: Log, description: "From system/logs/omakasera.log on the network share"}
