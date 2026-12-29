@@ -12,6 +12,8 @@ Some things in Batocera take a wiki page, a text editor and a lot of renaming. O
 
 > **New, and not confirmed on real machines yet.** It passes its automatic tests. Back up anything you can't lose, and please say how it went, also when it worked: in the app, open **Help**, then **Send to the developer**. No GitHub account needed.
 
+> **We don't support piracy.** Copying cartridges and discs is only for backing up games you physically own. Omakasera has no games, BIOS files or keys, doesn't download any, and doesn't decrypt discs. Please don't ask for them here, and don't share your copies.
+
 ## Install
 
 On your Batocera machine, over SSH or in a terminal:
@@ -101,6 +103,8 @@ Choose the DS game, then the GBA game. After that, start the DS game from the me
 Tested with the real melonDS 1.1, the version in Batocera 43 and 44, and a small test program that reads the cartridge and its save. Nobody has tried it with a commercial game yet.
 
 ### Your own cartridges and discs
+
+**Only for backups of games you physically own.**
 
 | | The usual way | With Omakasera |
 |---|---|---|
