@@ -59,7 +59,7 @@ def last_played():
 def parts(sheet):
     text = Path(sheet).read_text(errors="replace")
     if str(sheet).lower().endswith(".gdi"):
-        return [a or b for a, b in re.findall(r'^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:"([^"]+)"|(\S+))', text, re.M)]
+        return [a or b for a, b in re.findall(r'^[ \t]*\d+[ \t]+\d+[ \t]+\d+[ \t]+\d+[ \t]+(?:"([^"]+)"|(\S+))', text, re.M)]
     return [a or b for a, b in re.findall(r'^\s*FILE\s+(?:"([^"]+)"|(\S+))', text, re.M | re.I)]
 
 

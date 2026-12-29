@@ -19,10 +19,10 @@ ISSUES = "github.com/rmach89/Omakasera/issues"
 LOGS = core.USERDATA / "system/logs"
 COPY = LOGS / "omakasera-report.txt"
 PROBLEMS = (
-    ("Multi-disc games", "A set isn't found, or a game doesn't start"),
+    ("Disc games", "Several discs, an Xbox game, or a game that was shrunk"),
     ("PC games and ports", "A game isn't found, or doesn't start"),
     ("HD texture packs", "A pack isn't recognized, or doesn't show"),
-    ("Updates and DLC", "Wii U or 3DS"),
+    ("Updates and DLC", "Say which system and game"),
     ("Copying a cartridge", "Say which reader, and which game"),
     ("Copying a disc", "Say which drive, and which game"),
     ("A patch or a save", "It isn't recognized, or the game doesn't work"),

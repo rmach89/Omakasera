@@ -54,15 +54,15 @@ def unpack(tool):
     return home
 
 
-def run(command, say=None, stop=None, env=None):
-    """(exit code, everything it said). say gets the percentage; when stop is set, the program is asked to end."""
+def run(command, say=None, stop=None, env=None, until=None):
+    """(exit code, everything it said). say gets the percentage; when stop is set, or it said what until looks for, it's asked to end."""
     p = subprocess.Popen([str(c) for c in command], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          env=os.environ | (env or {}), start_new_session=True)
     said, asked = bytearray(), 0
     try:
         while True:
-            if stop and stop.is_set() and not asked:
-                p.send_signal(signal.SIGINT)
+            if not asked and (stop and stop.is_set() or until and re.search(until, said)):
+                p.send_signal(signal.SIGTERM if until else signal.SIGINT)
                 asked = time.monotonic()
             if asked and time.monotonic() - asked > 20:
                 p.kill()
@@ -71,7 +71,7 @@ def run(command, say=None, stop=None, env=None):
                 if not data:
                     break
                 said += data
-                if say and (found := re.findall(rb"(\d{1,3})(?:[.,]\d+)? ?%", said[-400:])):
+                if say and (found := re.findall(rb"(\d{1,3})(?:[.,]\d+)? ?% complete", said[-400:]) or re.findall(rb"(\d{1,3})(?:[.,]\d+)? ?%", said[-400:])):
                     say(min(100, int(found[-1])))
                 if len(said) > 4_000_000:
                     del said[:2_000_000]

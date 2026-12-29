@@ -2,14 +2,24 @@
 """The Help page: (what to do, a line about it, the steps). A last step that starts with "Tip:" gets no number."""
 
 TOPICS = (
-    ("Make several discs one game", "Multi-disc games", (
+    ("Make several discs one game", "Disc games", (
         "Copy all of a game's discs into its system's folder, with names that end in (Disc 1), (Disc 2) and so on.",
-        "Choose Multi-disc games. What needs fixing has a tick.",
+        "Choose Disc games. What needs fixing has a tick.",
         "Choose Fix. Each set becomes one game in your list.",
         "Tip: save states stay with the old entries, because they belong to one disc.")),
+    ("Make an Xbox game start", "Original Xbox, from a full disc copy", (
+        "Copy the .iso to roms/xbox.",
+        "Choose Disc games, then the game.",
+        "Keep or delete the original. The new file gets the same name.",
+        "Tip: xemu also needs mcpx_1.0.bin and Complex_4627.bin in the bios folder.")),
+    ("Save drive space", "Smaller disc games", (
+        "Choose Disc games, then Save drive space.",
+        "Take the tick off games you'd like to leave alone, then choose Shrink.",
+        "Tip: they become .chd files, which hold exactly the same. It only lists games whose emulator can open those.")),
     ("Switch discs while you play", "When the game asks for the next one", (
         "Press Hotkey + D-pad up or down to pick a disc in most emulators.",
         "Or press Hotkey + the bottom button, and open Disc Control in the menu.",
+        "PS2 games have no playlist. Press Hotkey + the bottom button, then choose Change Disc.",
         "Tip: the hotkey is Select on most controllers.")),
     ("Get a PC game or port to show up", "DOS, Windows, ScummVM, Quake and more", (
         "Copy the game's whole folder into its system's folder in roms. DOS games go in roms/dos, for example.",
@@ -23,7 +33,8 @@ TOPICS = (
         "Keep the packages, or have them deleted when it's done.",
         "Tip: it's the tool from the right-click menu in Batocera's file manager. Omakasera only runs it for you.")),
     ("Add an HD texture pack", "N64, NES, PlayStation, GameCube, Wii, PSP, 3DS", (
-        "Download a pack that's made for your game.",
+        "For some N64 games, choose HD texture packs, then Get packs from the internet. It does the rest.",
+        "For others, download a pack that's made for your game.",
         "Copy it, still zipped, to updates_dlc/ps2-content/textures on the network share. Every system has its own folder.",
         "Choose HD texture packs, then the pack, then Add it.",
         "Tip: PS1 packs need DuckStation, and only its vram-write kind works. N64 packs must be .png or .htc, not .hts.")),
@@ -31,6 +42,11 @@ TOPICS = (
         "Copy its folder, the one with code, content and meta in it, to updates_dlc/wiiu-content/updates or dlc.",
         "Choose Updates & DLC once, so Cemu notices it.",
         "Start the game as usual.")),
+    ("Install a PS3, PS4, Vita or PSP update", "And DLC", (
+        "Copy the file to updates_dlc, in ps3-content, ps4-content, psvita-content or psp-content, then updates or dlc.",
+        "Choose Updates & DLC, then Install.",
+        "PS3 DLC with a licence: put its .rap or .edat file next to it.",
+        "Tip: PS3 and PS4 need Batocera 44 or newer. On 42 and 43, use File, Install Packages in rpcs3-config.")),
     ("Install a 3DS update or DLC", "In Azahar", (
         "Copy the .cia file to updates_dlc/3ds-content/updates or dlc.",
         "Choose Updates & DLC, then Install.",
@@ -52,7 +68,7 @@ TOPICS = (
         "Put the disc in, and wait until the drive is quiet.",
         "Choose Your own games, then Copy a disc.",
         "Check the system and the name, then choose Copy it.",
-        "For more discs of one game, end the names with disc 1 and disc 2, then choose Multi-disc games.",
+        "For more discs of one game, end the names with disc 1 and disc 2, then choose Disc games.",
         "Tip: Dreamcast, GameCube, Wii, Xbox and PS3 discs don't work. A PC drive can't read them, or they're encrypted.")),
     ("Play a disc without copying it", "PS1 and PS2", (
         "Choose Your own games, and put a tick at Play PS1 discs from the drive, or PS2.",

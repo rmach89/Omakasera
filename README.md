@@ -6,7 +6,7 @@
 
 Some things in Batocera take a wiki page, a text editor and a lot of renaming. Omakasera does them from the couch with a controller, shows you what it's about to do, and can undo it.
 
-**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, add HD texture packs, updates and DLC, play PS1 and PS2 discs from the drive, set up PC games and ports, play fan translations, bring saves over, and set up original controllers.
+**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, make original Xbox games start, shrink disc games, add HD texture packs, updates and DLC, play PS1 and PS2 discs from the drive, set up PC games and ports, play fan translations, bring saves over, and set up original controllers.
 
 ![The home screen](images/home.png)
 
@@ -36,11 +36,24 @@ Then open **Omakasera** in **Ports**, or press **F1** and look under **Applicati
 |---|---|
 | Write a `.m3u` text file for every game, with the right line endings, or every disc shows up as its own game | Press **Fix** |
 
-PlayStation, Saturn, Mega CD, Dreamcast, PC-FX, GameCube and other systems whose emulators can swap discs. Your disc files aren't changed. The save you played last, the game's settings and its artwork come along to the new entry. It also repairs playlists with wrong line endings or names, and tells you when a disc is missing. PS2 is left out because PCSX2 can't open playlists.
+PlayStation, Saturn, Mega CD, Dreamcast, PC-FX, GameCube and other systems whose emulators can swap discs. Your disc files aren't changed. The save you played last, the game's settings and its artwork come along to the new entry. It also repairs playlists with wrong line endings or names, and tells you when a disc is missing. PS2 games are listed too, but keep one entry per disc because PCSX2 can't open playlists. Choose one there to see how to change discs.
 
 Save **states** stay with the old entries, because they belong to one disc.
 
 ![Multi-disc games](images/discs.png)
+
+### Original Xbox games that don't start
+
+xemu wants an Xbox disc in its own format, and a full disc copy isn't one. The usual way is `extract-xiso` in a terminal. With Omakasera, choose **Disc games**, then the game. The new `.iso` has the same name and is usually smaller. You choose whether to keep the original for Undo or delete it. xemu also needs `mcpx_1.0.bin` and `Complex_4627.bin` in the `bios` folder.
+
+### Save drive space
+
+**Disc games**, then **Save drive space**, turns `.cue`, `.gdi` and `.iso` games into `.chd` files, which play the same and take less room. It uses the `chdman` that comes with Batocera.
+
+- PS1, PS2, PSP, Saturn, Mega CD, PC Engine CD, PC-FX, Neo Geo CD, 3DO, Dreamcast, Amiga CD32 and CDTV, CD-i and FM Towns.
+- It only lists games whose emulator, as you have it set, can open `.chd`.
+- Every new file is taken apart again and compared with the original, byte for byte. Only then the original is deleted. Undo can't bring that back.
+- Playlists, artwork, saves and settings keep working. PS1 games with a `.sbi` file are left alone, and so are GameCube and Wii games, which use another format.
 
 ### HD texture packs
 
@@ -54,7 +67,7 @@ Copy packs you downloaded, still zipped, to the matching folder on the network s
 updates_dlc/<system>-content/textures
 ```
 
-`<system>` is `n64`, `nes`, `psx`, `ps2`, `psp`, `3ds`, `gamecube` or `wii`. Omakasera reads which game a pack is for, puts it where the emulator looks and switches it on. Zipped packs stay in `updates_dlc`, and unpacked folders are moved to the emulator. You can turn a pack off to compare, or delete it. It doesn't download packs.
+`<system>` is `n64`, `nes`, `psx`, `ps2`, `psp`, `3ds`, `gamecube` or `wii`. Omakasera reads which game a pack is for, puts it where the emulator looks and switches it on. Zipped packs stay in `updates_dlc`, and unpacked folders are moved to the emulator. You can turn a pack off to compare, or delete it.
 
 | System | Kinds of pack | Emulator |
 |---|---|---|
@@ -64,6 +77,22 @@ updates_dlc/<system>-content/textures
 | PSP | Packs with a `textures.ini` | PPSSPP |
 | 3DS | Packs in the game's title ID, or you pick the game | Azahar |
 | PS2, GameCube, Wii | PCSX2 and Dolphin packs | PCSX2, Dolphin |
+
+#### Get packs from the internet
+
+For some games, Omakasera can fetch a pack for you: choose **HD texture packs**, then **Get packs from the internet**. It lists only packs for games you have, says who made it and how big it is, and downloads after you say yes.
+
+| Pack | Made by | Game |
+|---|---|---|
+| [SM64 Reloaded](https://github.com/GhostlyDark/SM64-Reloaded) | GhostlyDark | Super Mario 64 |
+| [OoT Reloaded](https://github.com/GhostlyDark/OoT-Reloaded) | GhostlyDark | Zelda: Ocarina of Time |
+| [MM Reloaded](https://github.com/GhostlyDark/MM-Reloaded) | GhostlyDark | Zelda: Majora's Mask |
+| [MK64 Reloaded](https://github.com/GhostlyDark/MK64-Reloaded) | GhostlyDark | Mario Kart 64 |
+| [SSB Reloaded](https://github.com/GhostlyDark/SSB-Reloaded) | GhostlyDark | Super Smash Bros. |
+
+- **None of these packs are ours, and we don't host any.** They come straight from the maker's own page, in the newest version there. All credit goes to them and the people they thank on their pages.
+- Made one of these and don't want it listed? [Open an issue](https://github.com/rmach89/Omakasera/issues) and it comes out.
+- It takes the HD version, 0.2 to 3.5 GB. The biggest ones want about 8 GB of memory, and the first start with a pack can take minutes.
 
 Batocera 42 and 43 have an option for N64 packs that never reaches GLideN64. Omakasera sets it there as well.
 
@@ -86,6 +115,23 @@ It's the same layout the [Switch add-on](https://github.com/rmach89/switch_bua) 
 3DS ones are put in by Azahar's own installer, which keeps its copy in `saves/3ds`. The `.cia` files stay in `updates_dlc` until you delete them, which is fine once they're installed. They have to be decrypted.
 
 ![Updates and DLC](images/wiiu.png)
+
+**PS3, PS4, PS Vita and PSP**
+
+| System | What to copy | What puts it in |
+|---|---|---|
+| PS3 | `.pkg`, with its `.rap` or `.edat` next to it when it has one | RPCS3 itself. For a downloaded game in one `.squashfs`, Batocera's own package tool |
+| PS4 | `.pkg` | Batocera's own package tool. An update for a game in a folder goes next to it, and DLC to `roms/ps4/DLC` |
+| PS Vita | `.zip` or `.vpk` | Vita3K itself |
+| PSP | The folder named after the game's ID, like `ULUS10000`, or a zip of it | Omakasera copies it to `saves/psp/PSP/GAME` |
+
+- Put them in `ps3-content`, `ps4-content`, `psvita-content` or `psp-content`, in `updates` or `dlc`, then press **Install**. It shows which game each one is for, and leaves out what isn't for a game you have.
+- **PS3 and PS4 need Batocera 44 or newer.** On 42 and 43, RPCS3 only installs in its own window: press F1, open rpcs3-config, then **File**, **Install Packages**.
+- An update can become part of a PS3 or PS4 game's own file. Undo can't take that out, so keep the update and your original.
+- Vita games installed in Vita3K need a `.psvita` file to show up in the list. **PC games & ports** makes it.
+- Xbox 360 and Switch have managers of their own.
+
+The PS3 part was tested with Batocera's own tool and a made-up package, the rest with stand-ins. Nobody has tried it with real updates yet.
 
 ### GBA games in DS games
 
@@ -221,6 +267,7 @@ Every change is written down before it's made. Undo puts them back one at a time
 - In `batocera.conf`, only the texture options and the settings of games you set up here.
 - While a DS game with a GBA cartridge runs, `/usr/bin/melonDS` is a small helper, and melonDS is put back afterwards. A symlink in `system/scripts` does that, and it's only there while a game has a cartridge.
 - While a PS1 or PS2 game runs from a disc, the same goes for DuckStation or PCSX2. The tick adds one file and one name to that system's list.
+- Disc games you shrink or make ready: the new file takes the place of the old one.
 - In the N64 emulator's settings, whether HD textures are on.
 - Patched copies of games, games you copy from your cartridges and discs, and saves you bring over.
 - Launch files, and folders and files that were moved or renamed for a PC game or port.
@@ -228,7 +275,7 @@ Every change is written down before it's made. Undo puts them back one at a time
 - In EmulationStation's own list of controllers, the profile of a controller you set up here.
 - One entry in Ports and one under F1. Batocera rebuilds that part of the system at every boot, so a small service puts the F1 entry's symlink back and exits. Nothing keeps running, and no overlay is saved.
 
-It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
+It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates, to get a texture pack you choose from its maker's page, and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
 
 ## Uninstall
 

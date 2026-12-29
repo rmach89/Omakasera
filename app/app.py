@@ -27,6 +27,9 @@ import saves  # noqa: E402
 import carts  # noqa: E402
 import drive  # noqa: E402
 import playdisc  # noqa: E402
+import packs  # noqa: E402
+import sony  # noqa: E402
+import images  # noqa: E402
 import tools  # noqa: E402
 import slot2  # noqa: E402
 import starters  # noqa: E402
@@ -86,6 +89,7 @@ class App:
         self.toast, self.toast_until = None, 0
         self.found, self.waiting, self.have, self.wiiu, self.past, self.pads = [], [], [], None, [], []
         self.ports, self.packages, self.cias, self.slots = [], [], [], []
+        self.ps2, self.sony, self.xbox, self.big = [], [], [], []
         self.hacks, self.saves, self.readers, self.drives, self.gbx, self.direct = [], [], [], [], None, []
         self.stop, self.can_stop = threading.Event(), False
         self.games = {}
@@ -167,7 +171,7 @@ class App:
     def load(self):
         core.make_folders()
         carts.tidy()                                           # what a power cut left behind
-        self.found = discs.scan()
+        self.found, self.ps2 = discs.scan(), discs.apart()
         self.ports = starters.scan()
         self.games = textures.libraries()
         self.rescan()
@@ -181,6 +185,8 @@ class App:
         self.hacks, self.saves = patches.scan(), saves.scan()
         self.readers, self.drives, self.gbx = carts.scan(), drive.drives(), carts.gbxcart()
         self.direct = playdisc.scan()
+        self.sony = sony.scan()
+        self.xbox, self.big = images.xbox(), images.scan()
         self.past = core.history()
         self.pads = pads.scan()
 
@@ -237,7 +243,7 @@ class App:
                 got["text"] = fn()
             finally:
                 if rescan_discs:
-                    self.found = discs.scan()
+                    self.found, self.ps2 = discs.scan(), discs.apart()
                     self.ports = starters.scan()
                 self.rescan()
 
@@ -265,21 +271,21 @@ class App:
         ready = sum(f["on"] for f in self.found)
         packs = sum(1 for p in self.waiting if not p["problem"])
         w = self.wiiu or {"move": [], "ready": [], "linked": True}
-        wii = (len(w["move"]) or (len(w["ready"]) if not w["linked"] else 0)) + sum(c["state"] == "new" for c in self.cias)
-        ready_too = len(w["ready"]) + sum(c["state"] == "in" for c in self.cias)
+        wii = (len(w["move"]) or (len(w["ready"]) if not w["linked"] else 0)) + sum(c["state"] == "new" for c in self.cias + self.sony)
+        ready_too = len(w["ready"]) + sum(c["state"] == "in" for c in self.cias + self.sony)
         linked, match = sum(bool(g["gba"]) for g in self.slots), sum(bool(g["good"]) for g in self.slots)
         todo = sum(p["state"] in ("new", "wrong", "helper") for p in self.pads)
         ports = len(self.ports) + sum(p["new"] for p in self.packages)
         hacks = sum(not p["made"] and not p["problem"] for p in self.hacks) + sum(s["state"] == "new" for s in self.saves)
         hacks += sum(not g["have"] and not g["why"] for d in self.readers for g in d["games"])
         return [
-            ("discs", "Multi-disc games", "Several discs become one game in your list. Saves and artwork come along.",
-             (f"{ready} TO FIX", True) if ready else (f"{len(self.found)} TO CHECK", True) if self.found else ("ALL GOOD", False), self.open_discs),
+            ("discs", "Disc games", "Several discs become one game, Xbox discs start, and big games take less room.",
+             (f"{ready + len(self.xbox)} TO FIX", True) if ready + len(self.xbox) else (f"{len(self.found)} TO CHECK", True) if self.found else ("ALL GOOD", False), self.open_discs),
             ("starters", "PC games & ports", "Games you copied in that don't show up, like DOS, ScummVM or Quake. It makes the launch files.",
              (f"{ports} TO SET UP", True) if ports else ("ALL GOOD", False), self.open_ports),
             ("textures", "HD texture packs", "Sharper N64, NES, PlayStation, GameCube, Wii, PSP and 3DS games. Drop a pack in, press a button.",
              (f"{packs} TO ADD", True) if packs else (f"{len(self.have)} IN USE", False) if self.have else ("ADD ONE", False), self.open_textures),
-            ("wiiu", "Updates & DLC", "For Wii U and 3DS games. Copy them to one folder, press a button.",
+            ("wiiu", "Updates & DLC", "For Wii U, 3DS, PS3, PS4, Vita and PSP games. Copy them to one folder, press a button.",
              (f"{wii} TO SET UP", True) if wii else (f"{ready_too} READY", False) if ready_too else ("ADD SOME", False), self.open_wiiu),
             ("slot2", "GBA games in DS games", "Bring Pokemon from your GBA games to your DS games, like on the first Nintendo DS.",
              (f"{linked} IN", False) if linked else (f"{match} MATCH" + ("ES" if match > 1 else ""), False) if match else ("HAVE A LOOK", False), self.open_slot2),
@@ -293,7 +299,7 @@ class App:
 
     # ------------------------------------------------------------- multi-disc games
     def open_discs(self):
-        self.show("Multi-disc games", "Your disc files aren't changed. Saves, settings and artwork come along.", self.disc_items)
+        self.show("Disc games", "Saves, settings and artwork come along", self.disc_items)
 
     def disc_items(self):
         picked = [f for f in self.found if f["on"]]
@@ -304,7 +310,38 @@ class App:
         for f in self.found:
             items.append({"label": f["name"], "line": f["why"], "tag": discs.WANTED[f["system"]], "tick": None if f.get("stuck") else f["on"],
                           "warn": not f["on"], "act": lambda f=f: self.toggle_disc(f)})
-        return items or [{"label": "Nothing to fix", "line": "Every multi-disc game Omakasera found already has its playlist.", "tick": None}]
+        for f in self.ps2:
+            items.append({"label": f["name"], "line": f"{len(f['discs'])} discs. PS2 games stay apart, and change discs in PCSX2's own menu", "tag": "PlayStation 2", "tick": None,
+                          "act": lambda f=f: self.tell(f["name"], "PCSX2 can't use playlists, so each disc keeps its own place in your list. Both use the same memory card.|"
+                                                       "When the game asks for the next disc: press Hotkey + the bottom button, choose Change Disc, and pick its file.|"
+                                                       "Some second discs also start on their own.")})
+        for g in self.xbox:
+            items.append({"label": g["name"], "line": "A full disc copy, which xemu can't start. This makes it ready", "tag": "Xbox", "warn": True, "act": lambda g=g: self.ask_xbox(g)})
+        if self.big:
+            items.append({"label": "Save drive space", "line": f"{len(self.big)} disc game{'s' if len(self.big) > 1 else ''}, {core.size_text(sum(g['size'] for g in self.big))} now", "help": True,
+                          "act": lambda: self.show("Save drive space", "They become .chd files, which play the same", self.big_items)})
+        return items or [{"label": "Nothing to fix", "line": "No disc games here that need something.", "tick": None}]
+
+    def ask_xbox(self, g):
+        got = {}
+
+        def go(keep):
+            self.slowly(lambda say, stop: got.update(text=images.fix_xbox(g, keep, say, stop)), lambda: self.say(got["text"]), "Making it ready...")
+        self.ask("Make it ready for xemu?", f"{g['name']}, {core.size_text(g['size'])}|The new file is usually smaller. Keep the original too, so Undo can bring it back, or delete it to save room? "
+                 "It's only deleted after the new one was checked.", ("Keep it", lambda: go(True)), ("Delete it", lambda: go(False)), ("Cancel", None))
+
+    def big_items(self):
+        picked, names = [g for g in self.big if g["on"]], core.system_titles()
+        items = [{"label": f"Shrink {len(picked)}", "go": True, "act": lambda: self.ask_shrink(picked)}] if picked else []
+        for g in self.big:
+            items.append({"label": g["name"], "line": core.size_text(g["size"]), "tag": names.get(g["system"], g["system"]), "tick": g["on"], "act": lambda g=g: g.update(on=not g["on"])})
+        return items or [{"label": "All done", "line": "No more games to shrink", "tick": None}]
+
+    def ask_shrink(self, picked):
+        got = {}
+        self.ask("Shrink them?", f"{len(picked)} game{'s' if len(picked) > 1 else ''}, {core.size_text(sum(g['size'] for g in picked))} now. Big games can take half an hour each. Back stops it.|"
+                 "Each new file is compared with the original, byte for byte. Only then the original is deleted, and Undo can't bring it back.",
+                 ("Shrink", lambda: self.slowly(lambda say, stop: got.update(text=images.shrink(picked, say, stop)), lambda: self.tell("Save drive space", got["text"]), "Shrinking...")), ("Cancel", None))
 
     def toggle_disc(self, f):
         if f.get("stuck"):
@@ -383,12 +420,39 @@ class App:
         for h in self.have:
             items.append({"label": h["title"], "line": f"{h['game']}  -  {'Off' if h['off'] else 'On'}", "tag": textures.SYSTEMS[h["system"]],
                           "tick": not h["off"], "act": lambda h=h: self.ask_have(h)})
+        items.append({"label": "Get packs from the internet", "line": "From the pages of the people who made them", "help": True, "act": self.open_packs})
         items.append({"label": "Where do packs go?", "line": "Folders and how it works", "help": True, "act": lambda: self.tell(
             "Where packs go", "Download a texture pack made for your game and copy it, still zipped, to one of these folders on "
             f"{SHARE}:|updates_dlc/n64-content/textures|updates_dlc/ps2-content/textures|and so on, for nes, psx, psp, 3ds, gamecube and wii.|"
             "N64 and NES games are set to an emulator that shows packs, with the same saves.")})
         items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         return items
+
+    def open_packs(self):
+        got = {}
+
+        def done():
+            def items():
+                return [{"label": o["game"], "line": f"{o['pack']}, by {o['maker']}", "tag": textures.SYSTEMS[o["system"]], "tick": o["have"],
+                         "act": lambda o=o: self.pick_pack(o)} for o in got["offers"]] or [
+                    {"label": "None for your games yet", "line": f"It knows packs for: {', '.join(p[0].split()[0] for p in packs.MADE)}", "tick": None}]
+            self.show("Get packs", "Straight from the maker's own page", items)
+        self.job(lambda: got.update(offers=packs.offers()), done, "Looking at your games...")
+
+    def pick_pack(self, o):
+        got = {}
+
+        def done():
+            new = got["new"]
+            text = f"{o['pack']} {new['version']}, made by {o['maker']}|{core.size_text(new['size'])} from github.com/{o['page']}"
+            text += "|It replaces the pack that game has now. Undo brings the old one back." if o["have"] else ""
+            text += "|This is a big one: it wants 8 GB of memory, and the first start can take minutes." if new["size"] > packs.BIG else ""
+            self.ask(f"Get textures for {o['game']}?", text, ("Get it", lambda: (self.back_to("HD texture packs"), self.fetch_pack(o, new))), ("Cancel", None))
+        self.job(lambda: got.update(new=packs.newest(o)), done, "Asking the maker's page...")
+
+    def fetch_pack(self, o, new):
+        got = {}
+        self.slowly(lambda say, stop: got.update(text=packs.bring(o, new, say, stop)), lambda: self.say(got["text"]), "Downloading...")
 
     def ask_add(self, p):
         size = f"{p['count']:,} textures, {core.size_text(p['size'])}"
@@ -530,7 +594,7 @@ class App:
                 fn(say, self.stop)
             finally:
                 say("Looking...")
-                self.found = discs.scan()
+                self.found, self.ps2 = discs.scan(), discs.apart()
                 self.rescan()
         self.stop.clear()
         self.job(work, done, busy)
@@ -725,7 +789,7 @@ class App:
 
     # ------------------------------------------------------------- updates and DLC
     def open_wiiu(self):
-        self.show("Updates & DLC", "Wii U ones stay in their folder. 3DS ones are installed in Azahar.", self.wiiu_items)
+        self.show("Updates & DLC", "Omakasera has each emulator put them where they belong", self.wiiu_items)
 
     def cia_items(self):
         new = [c for c in self.cias if c["state"] == "new"]
@@ -754,11 +818,26 @@ class App:
             items.append({"label": t["label"], "line": version + (" (older than another one here, not used)" if t["older"] else ""),
                           "tag": what[t["kind"]], "tick": w["linked"] and not t["older"]})
         items += self.cia_items()
+        new = [s for s in self.sony if s["state"] == "new"]
+        if new:
+            names = " and ".join(", ".join(sony.SYSTEMS[k] for k in sony.SYSTEMS if any(s["system"] == k for s in new)).rsplit(", ", 1))
+            items.append({"label": f"Install {len(new)} for {names}", "go": True, "act": lambda: self.ask_sony(new)})
+        for s in self.sony:
+            items.append({"label": s["label"], "line": (f"Version {s['version']}. " if s["version"] else "") + s["why"], "tag": f"{sony.SYSTEMS[s['system']]} {what[s['kind']]}",
+                          "tick": s["state"] == "in", "warn": s["state"] == "bad"})
         items.append({"label": "Where do they go?", "line": "Folders and how it works", "help": True, "act": lambda: self.tell(
-            "Where updates and DLC go", f"Copy them to updates_dlc on {SHARE}:|wiiu-content/updates and wiiu-content/dlc|3ds-content/updates and 3ds-content/dlc|"
-            "Wii U: the folder that has code, content and meta in it. 3DS: decrypted .cia files. You can delete those once they're installed.")})
+            "Where updates and DLC go", f"In updates_dlc on {SHARE}, each system has a folder: wiiu-content, 3ds-content, ps3-content, ps4-content, psvita-content and psp-content. "
+            "Inside are updates and dlc.|Wii U: the folder with code, content and meta in it|3DS: decrypted .cia|PS3 and PS4: .pkg|PS Vita: .zip or .vpk|PSP: the folder with the game's ID as its name, or a zip of it|"
+            "Xbox 360 and Switch have managers of their own.")})
         items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         return items
+
+    def ask_sony(self, new):
+        got = {}
+        big = any(s["system"] == "ps4" and s["kind"] == "update" or s["system"] == "ps3" for s in new)
+        self.ask("Install them?", f"{len(new)} file{'s' if len(new) > 1 else ''}, {core.size_text(sum(os.path.getsize(s['path']) for s in new))}. Back stops it." +
+                 ("|An update for a PS3 or PS4 game can become part of the game itself, and Undo can't take that out. Keep the file if you may want the old version back." if big else ""),
+                 ("Install", lambda: self.slowly(lambda say, stop: got.update(text=sony.install(new, say, stop)), lambda: self.tell("Updates & DLC", got["text"]), "Installing...")), ("Cancel", None))
 
     # ------------------------------------------------------------- controllers
     def open_pads(self):

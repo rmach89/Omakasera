@@ -16,6 +16,7 @@ import core
 
 TOOLBOX = Path(os.environ.get("OMK_TOOLBOX", "/usr/share/file-manager/actions/toolbox"))   # what the right-click menu runs
 PSN = core.CONFIGS / "rpcs3/dev_hdd0/game"
+VITA = core.SAVES / "psvita/ux0/app"
 SCUMMVM = os.environ.get("OMK_SCUMMVM", "/usr/bin/scummvm")
 SEEN = core.DATA / "scummvm-seen.json"
 
@@ -147,7 +148,7 @@ def scan():
             found += by_rule(name, r, tree(name))
     for name, look in (("scummvm", scummvm), ("halflife", half_life), ("xash3d_fwgs", half_life), ("eduke32", build), ("raze", build),
                        ("easyrpg", easyrpg), ("thextech", thextech), ("sonicretro", sonic), ("uqm", uqm), ("cannonball", cannonball),
-                       ("lindbergh", lindbergh), ("ps3", ps3), ("ps4", ps4), ("dos", dos), ("windows", windows)):
+                       ("lindbergh", lindbergh), ("ps3", ps3), ("ps4", ps4), ("psvita", psvita), ("dos", dos), ("windows", windows)):
         if there(name):
             try:
                 found += look(name, tree(name))
@@ -364,7 +365,10 @@ def lindbergh(system, t):
 
 def sfo(path):
     """The names and values in a PlayStation PARAM.SFO."""
-    data = Path(path).read_bytes()
+    return sfo_data(Path(path).read_bytes())
+
+
+def sfo_data(data):
     if data[:4] != b"\0PSF" or len(data) < 20:
         return {}
     keys, values, count = struct.unpack("<3I", data[8:20])
@@ -397,6 +401,17 @@ def ps3(system, t):
             if about.get("CATEGORY", "HG") == "HG":
                 name = clean(about.get("TITLE") or d.name)
                 out.append(item(system, name, "Installed in RPCS3, but not in your list", [("write", t.root / f"{name} [{d.name}].psn", d.name.encode() + b"\n")]))
+    return out
+
+
+def psvita(system, t):
+    """Vita3K keeps its games to itself. Batocera wants an empty file per game, with the ID in its name."""
+    known, out = " ".join(str(n) for names in t.names.values() for n in names.values()).upper(), []
+    for d in sorted(VITA.iterdir()) if VITA.is_dir() else ():
+        if re.fullmatch(r"[A-Z]{4}\d{5}", d.name) and f"[{d.name}]" not in known and (d / "eboot.bin").is_file():
+            about = sfo(d / "sce_sys/param.sfo") if (d / "sce_sys/param.sfo").is_file() else {}
+            name = clean(about.get("TITLE") or d.name)
+            out.append(item(system, name, "Installed in Vita3K, but not in your list", [("write", t.root / f"{name} [{d.name}].psvita", b"")]))
     return out
 
 

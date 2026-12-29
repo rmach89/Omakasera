@@ -60,7 +60,7 @@ def content_folder(system, kind):
 
 
 FOLDERS = (*((s, "textures") for s in ("ps2", "gamecube", "wii", "n64", "nes", "psp", "3ds", "psx")),
-           ("wiiu", "updates"), ("wiiu", "dlc"), ("3ds", "updates"), ("3ds", "dlc"))
+           ("wiiu", "updates"), ("wiiu", "dlc"), ("3ds", "updates"), ("3ds", "dlc"), *((s, k) for s in ("ps3", "ps4", "psvita", "psp") for k in ("updates", "dlc")))
 
 
 def make_folders():

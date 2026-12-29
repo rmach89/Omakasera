@@ -102,7 +102,25 @@ def test_repairs():
 
 def test_ps2_left_alone():
     put(core.ROMS / "ps2/Q (Disc 1).iso"), put(core.ROMS / "ps2/Q (Disc 2).iso")
+    for n, name in ((1, "Evolution"), (2, "Revolution")):      # links, with a name of their own for each disc
+        (core.ROMS / f"ps2/Core - Nexus (Disc {n}) ({name}).iso").symlink_to(put(core.USERDATA / f"elsewhere/{n}.iso"))
     assert discs.scan() == []
+    assert [(f["name"], len(f["discs"])) for f in discs.apart()] == [("Core - Nexus", 2), ("Q", 2)]
+
+
+def test_ps2_is_explained():
+    import app
+    import pygame
+    from test_app import wait
+    put(core.ROMS / "ps2/Q (Disc 1).iso"), put(core.ROMS / "ps2/Q (Disc 2).iso")
+    pygame.init()
+    a = app.App(pygame.display.set_mode((640, 480)))
+    wait(a)
+    assert a.cards()[0][3] == ("ALL GOOD", False)
+    a.open_discs()
+    assert [i["label"] for i in a.pages[-1]["items"]] == ["Q"]
+    a.act("ok"), a.draw()
+    assert "Change Disc" in a.dialog["text"]
 
 
 def test_menu_entry_keeps_art():

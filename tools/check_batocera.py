@@ -26,7 +26,10 @@ def main(root):
             missing.append(what)
     number = re.search(r"BATOCERA_SYSTEM_VERSION\s*=\s*(\d+)", (root / "package/batocera/core/batocera-system/batocera-system.mk").read_text())
     if number and int(number[1]) >= 44:
-        for name in ("ps3.toolbox", "ps4.toolbox"):
+        for name, parts in (("ps3.toolbox", ("def unsquashfs(", "def build_dev_hdd0(", "def create_squashfs(", "def scan_groups(")),
+                            ("ps4.toolbox", ("class PkgReader", "class PkgSource", "def process_group(", "def format_version(", "class Progress"))):
+            text_ = (root / "package/batocera/core/batocera-desktopapps/toolbox" / name)
+            missing += [f"{part} in {name}" for part in parts if text_.exists() and part not in text_.read_text()]
             tool = root / "package/batocera/core/batocera-desktopapps/toolbox" / name
             if not tool.exists() or '"--keep"' not in tool.read_text():
                 missing.append(f"the right-click tool {name}, with its --keep option")

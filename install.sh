@@ -92,7 +92,7 @@ install() {
         mkdir "$TMP/new" && tar -xzf "$TMP/omakasera.tar.gz" -C "$TMP/new" || fail "The download is damaged. Try again."
         FROM=$(echo "$TMP"/new/*/app)
     fi
-    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py starters.py slot2.py threeds.py patches.py saves.py carts.py drive.py playdisc.py tools.py doctor.py hook.sh helpers-licenses.txt raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
+    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py starters.py slot2.py threeds.py patches.py saves.py carts.py drive.py playdisc.py packs.py sony.py images.py tools.py doctor.py hook.sh helpers-licenses.txt raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
         [ -s "$FROM/$f" ] || fail "$f is missing from the download."
     done
     python3 - "$FROM" <<'CHECK' || fail "The download is damaged. Try again."
@@ -167,7 +167,7 @@ uninstall() {
     [ "$1" = --all ] && rm -rf "${APP:?}"
     rmdir "$APP" 2>/dev/null
     # folders for the user's files: only the empty ones
-    for d in ps2-content/textures gamecube-content/textures wii-content/textures wiiu-content/updates wiiu-content/dlc; do
+    for d in ps2-content/textures gamecube-content/textures wii-content/textures wiiu-content/updates wiiu-content/dlc 3ds-content/updates 3ds-content/dlc ps3-content/updates ps3-content/dlc ps4-content/updates ps4-content/dlc psvita-content/updates psvita-content/dlc psp-content/updates psp-content/dlc; do
         rmdir -p --ignore-fail-on-non-empty "/userdata/updates_dlc/$d" 2>/dev/null
     done
     reload_games
