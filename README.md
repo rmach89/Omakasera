@@ -47,29 +47,76 @@ Save **states** stay with the old entries, because they belong to one disc.
 Copy packs you downloaded, still zipped, to the matching folder on the network share:
 
 ```
-updates_dlc/ps2-content/textures
-updates_dlc/gamecube-content/textures
-updates_dlc/wii-content/textures
+updates_dlc/<system>-content/textures
 ```
 
-Omakasera reads the ID from the pack and from your games. You can turn a pack off to compare, or delete it. Packs work with the standalone PCSX2 and Dolphin emulators, not the libretro ones. It doesn't download packs.
+`<system>` is `n64`, `nes`, `psx`, `ps2`, `psp`, `3ds`, `gamecube` or `wii`. Omakasera reads which game a pack is for, puts it where the emulator looks and switches it on. Zipped packs stay in `updates_dlc`, and unpacked folders are moved to the emulator. You can turn a pack off to compare, or delete it. It doesn't download packs.
+
+| System | Kinds of pack | Emulator |
+|---|---|---|
+| N64 | `.png` folders and `.htc` files, not `.hts` | GLideN64, set for that game. Same saves |
+| NES | HD packs with a `hires.txt` | Mesen, set for that game. Same saves |
+| PS1 | Only `vram-write` textures | DuckStation, which you choose yourself. It has its own memory cards |
+| PSP | Packs with a `textures.ini` | PPSSPP |
+| 3DS | Packs in the game's title ID, or you pick the game | Azahar |
+| PS2, GameCube, Wii | PCSX2 and Dolphin packs | PCSX2, Dolphin |
+
+Batocera 42 and 43 have an option for N64 packs that never reaches GLideN64. Omakasera sets it there as well.
 
 ![Texture packs](images/textures.png)
 
-### Wii U updates and DLC
+### Updates and DLC
+
+| | The usual way | With Omakasera |
+|---|---|---|
+| **Wii U** | Open Cemu's own window and install each one by finding its `meta.xml` | Copy the folders over once |
+| **3DS** | Open Azahar from the F1 menu and install each `.cia` with a mouse | Copy the files over, press **Install** |
+
+```
+updates_dlc/wiiu-content/updates     updates_dlc/3ds-content/updates
+updates_dlc/wiiu-content/dlc         updates_dlc/3ds-content/dlc
+```
+
+It's the same layout the [Switch add-on](https://github.com/rmach89/switch_bua) uses. Cemu uses Wii U ones right where they are, so nothing takes up space twice. Ones that are sitting among your games are moved here for you.
+
+3DS ones are put in by Azahar's own installer, which keeps its copy in `saves/3ds`. The `.cia` files stay in `updates_dlc` until you delete them, which is fine once they're installed. They have to be decrypted.
+
+![Updates and DLC](images/wiiu.png)
+
+### GBA games in DS games
+
+The first Nintendo DS had a second slot for GBA games, and some DS games use it: Pokémon Diamond, Pearl, Platinum, HeartGold and SoulSilver bring Pokémon over from your GBA games, and Mega Man ZX or Advance Wars: Dual Strike have extras. melonDS can do this, but Batocera gives no way to put the GBA game in.
+
+Choose the DS game, then the GBA game. After that, start the DS game from the menu as usual.
+
+![GBA games in DS games](images/slot2.png)
+
+- melonDS needs `bios7.bin`, `bios9.bin` and `firmware.bin` from your own DS in the `bios` folder.
+- The DS game is set to melonDS, and its normal save comes along. Save states don't.
+- Your GBA save is only read. Pokémon you bring over also stay in the GBA game.
+- Both games usually have to be from the same region.
+
+Tested with the real melonDS 1.1, the version in Batocera 43 and 44, and a small test program that reads the cartridge and its save. Nobody has tried it with a commercial game yet.
+
+### PC games and ports
 
 | The usual way | With Omakasera |
 |---|---|
-| Open Cemu's own window and install each one by finding its `meta.xml` | Copy the folders over once |
+| Look up each system's rules, make a blank or one-line launch file, rename folders, turn uppercase files into lowercase, move files | Copy the game's folder into its system's folder in `roms`, press Set up |
 
-```
-updates_dlc/wiiu-content/updates
-updates_dlc/wiiu-content/dlc
-```
+![PC games and ports](images/ports.png)
 
-Cemu uses them right where they are, so nothing takes up space twice. It's the same layout the [Switch add-on](https://github.com/rmach89/switch_bua) uses. Ones that are sitting among your games are moved here for you. After copying new ones in, open this screen once so Cemu notices them.
+It recognizes games that were copied in but can't be started yet:
 
-![Wii U updates and DLC](images/wiiu.png)
+- **DOS and Windows** folders. When a folder has several programs, you pick the one that starts the game, with the likeliest on top.
+- **ScummVM**: it asks ScummVM itself which game it is.
+- **Shooters**: Quake 1, 2 and 3 with their mission packs, Doom 3, Half-Life and its expansions, Medal of Honor, Enemy Territory, Dark Forces, Jedi Knight, Blake Stone, Rise of the Triad, and Build engine games such as Duke Nukem 3D, Blood and Shadow Warrior.
+- **Others**: Fallout 1 and 2, Descent, Commander Keen, Jazz Jackrabbit 1 and 2, Theme Hospital, Catacomb, The Ur-Quan Masters, Sonic Mania, Sonic 3 A.I.R., Sonic 1, 2 and CD, EasyRPG and SMBX games.
+- **PS3** folders and PSN games you installed in RPCS3, **PS4** folders, and **Lindbergh** games.
+
+You need your own copy of each game. Return to Castle Wolfenstein is only done on Batocera 42, and Tomb Raider and Namco 246/256 not at all.
+
+**Batocera's right-click menu.** From Batocera 44, its file manager can turn PS3 and PS4 `.pkg` files into games. Omakasera runs that same tool for you, and can keep the packages, which the menu always deletes. Its DOS and Windows actions need a mouse, so Omakasera makes the same launch file itself.
 
 ### Controllers
 
@@ -99,12 +146,15 @@ Every change is written down before it's made. Undo puts them back one at a time
 ## What it touches
 
 - It adds playlists beside your games, and copies (never moves) saves to the new name.
-- In `batocera.conf`, only the texture options and a multi-disc game's own settings.
+- In `batocera.conf`, only the texture options and the settings of games you set up here.
+- While a DS game with a GBA cartridge runs, `/usr/bin/melonDS` is a small helper, and melonDS is put back afterwards. A symlink in `system/scripts` does that, and it's only there while a game has a cartridge.
+- In the N64 emulator's settings, whether HD textures are on.
+- Launch files, and folders and files that were moved or renamed for a PC game or port.
 - In Cemu's settings, one extra game folder.
 - In EmulationStation's own list of controllers, the profile of a controller you set up here.
 - One entry in Ports and one under F1. Batocera rebuilds that part of the system at every boot, so a small service puts the F1 entry's symlink back and exits. Nothing keeps running, and no overlay is saved.
 
-It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates, and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden.
+It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates, and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
 
 ## Uninstall
 

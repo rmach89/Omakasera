@@ -59,7 +59,8 @@ def content_folder(system, kind):
     return CONTENT / f"{system}-content" / kind
 
 
-FOLDERS = (("ps2", "textures"), ("gamecube", "textures"), ("wii", "textures"), ("wiiu", "updates"), ("wiiu", "dlc"))
+FOLDERS = (*((s, "textures") for s in ("ps2", "gamecube", "wii", "n64", "nes", "psp", "3ds", "psx")),
+           ("wiiu", "updates"), ("wiiu", "dlc"), ("3ds", "updates"), ("3ds", "dlc"))
 
 
 def make_folders():
@@ -123,6 +124,38 @@ def systems():
             folder = Path(path) if path.startswith("/") and USERDATA == Path("/userdata") else ROMS / name
             found[name] = (folder, set((s.findtext("extension") or "").lower().split()))
     return found
+
+
+def system_titles():
+    """{name: what the menu calls it}."""
+    user = CONFIGS / "emulationstation/es_systems.cfg"
+    try:
+        root = ET.parse(user if user.exists() else SHARE / "es_systems.cfg").getroot()
+    except (OSError, ET.ParseError):
+        return {}
+    return {(s.findtext("name") or "").strip(): (s.findtext("fullname") or s.findtext("name") or "").strip() for s in root.iter("system")}
+
+
+def emulators(system):
+    """{(emulator, core): whether it's the usual one} that this Batocera has for a system, from EmulationStation's list."""
+    user = CONFIGS / "emulationstation/es_systems.cfg"
+    file = user if user.exists() else SHARE / "es_systems.cfg"
+    try:
+        root = ET.parse(file).getroot()
+    except (OSError, ET.ParseError):
+        return {}
+    node = next((s for s in root.iter("system") if (s.findtext("name") or "").strip() == system), None)
+    return {} if node is None else {(e.get("name"), (c.text or "").strip()): c.get("default") == "true" for e in node.iter("emulator") for c in e.iter("core")}
+
+
+def emulator_of(system, file=None):
+    """(emulator, core) a game starts in: its own setting, the system's, or Batocera's choice. A part is None when unknown."""
+    conf, usual = conf_all(), next((k for k, v in emulators(system).items() if v), (None, None))
+    for prefix in ([game_prefix(system, file)] if file else []) + [system]:
+        emulator = conf.get(f"{prefix}.emulator")
+        if emulator and emulator != "auto":
+            return emulator, conf.get(f"{prefix}.core") or None
+    return usual
 
 
 def walk(folder, depth=4):
@@ -197,7 +230,7 @@ class Change:
         self.move(path, KEPT / self.file.stem / f"{len(self.steps)}-{Path(path).name}")
 
     def tree(self, path):
-        """A whole folder is about to appear at path."""
+        """A whole folder, or one file of a pack, is about to appear at path."""
         self.note(do="tree", path=str(path))
 
     def conf(self, changes):
@@ -206,6 +239,16 @@ class Change:
         if changes:
             self.note(do="conf", old={k: now.get(k) for k in changes}, new=changes)
             conf_edit(changes)
+
+
+def undo_steps(this, count):
+    """Put back only the last steps of a change that goes on."""
+    for _ in range(count):
+        _undo_step(this.steps.pop(), [])
+    if this.steps:
+        write_atomic(this.file, json.dumps({"title": this.title, "time": time.time(), "steps": this.steps}, indent=1).encode())
+    else:
+        this.file.unlink(missing_ok=True)
 
 
 def undo(file):
@@ -238,6 +281,8 @@ def _undo_step(step, left):
     elif do == "tree":
         if Path(step["path"]).is_dir():
             shutil.rmtree(step["path"])
+        else:
+            Path(step["path"]).unlink(missing_ok=True)
     elif do == "move":
         src, dst = Path(step["src"]), Path(step["dst"])
         if dst.exists() and src.exists():
@@ -289,5 +334,5 @@ def size_text(n):
 
 def nice(name):
     """A file name without its extension and region tags."""
-    stem = re.sub(r"\.(iso|chd|cue|rvz|gcz|ciso|cso|m3u|wbfs|gcm|bin)$", "", Path(name).name, flags=re.I)
+    stem = re.sub(r"\.(iso|chd|cue|rvz|gcz|ciso|cso|m3u|wbfs|gcm|wia|gdi|bin|img|z64|n64|v64|nes|unf|unif|3ds|cci|cxi|app|cia|nds|gba|zip)$", "", Path(name).name, flags=re.I)
     return re.sub(r"\s*[\(\[][^)\]]*[\)\]]", "", stem).strip() or stem

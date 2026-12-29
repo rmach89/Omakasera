@@ -20,8 +20,10 @@ LOGS = core.USERDATA / "system/logs"
 COPY = LOGS / "omakasera-report.txt"
 PROBLEMS = (
     ("Multi-disc games", "A set isn't found, or a game doesn't start"),
+    ("PC games and ports", "A game isn't found, or doesn't start"),
     ("HD texture packs", "A pack isn't recognized, or doesn't show"),
-    ("Wii U updates and DLC", "Cemu doesn't use them"),
+    ("Updates and DLC", "Wii U or 3DS"),
+    ("GBA games in DS games", "The DS game doesn't see the cartridge"),
     ("A raphnet adapter", "A button is wrong, or it isn't seen"),
     ("A Steam Controller", "The 2015 or the 2026 one"),
     ("Undo", "Something didn't go back"),

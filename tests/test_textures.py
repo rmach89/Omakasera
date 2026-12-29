@@ -39,7 +39,7 @@ def make_zip(path, names):
 
 
 def scan():
-    return textures.scan({s: gameid.library(s) for s in textures.SYSTEMS})
+    return textures.scan(textures.libraries())
 
 
 def test_ps2_ids(tmp_path):
@@ -166,3 +166,106 @@ def test_full_drive(monkeypatch):
     with pytest.raises(core.Problem, match="Not enough room"):
         textures.add(p, p["games"])
     assert core.history() == [] and "ps2.pcsx2_texture_replacements" not in core.conf_all()
+
+
+def n64_rom(name, order="z64"):
+    data = b"\x80\x37\x12\x40" + bytes(28) + name.encode().ljust(20) + bytes(12)
+    if order == "v64":
+        return b"".join(data[i + 1:i + 2] + data[i:i + 1] for i in range(0, 64, 2))
+    return b"".join(data[i:i + 4][::-1] for i in range(0, 64, 4)) if order == "n64" else data
+
+
+def folder(system):
+    return core.content_folder(system, "textures")
+
+
+def back_to_start(before, times=1):
+    for _ in range(times):
+        core.undo(core.history()[0]["file"])
+    after = tree(core.USERDATA)
+    for extra in ("system/logs/omakasera.log", "system/add-ons/omakasera/packs.json"):
+        after.pop(extra, None)
+    assert after == before
+
+
+def test_n64_loose_and_whole():
+    put(core.ROMS / "n64/Plumber (USA).v64", n64_rom("SUPER PLUMBER 64", "v64")), put(core.ROMS / "n64/Racer.n64", n64_rom("RACER: 64", "n64"))
+    with zipfile.ZipFile(core.ROMS / "n64/Zip.zip", "w") as z:
+        z.writestr("Zipped.z64", n64_rom("ZIPPED"))
+    assert {gameid.n64(core.ROMS / "n64" / f) for f in ("Plumber (USA).v64", "Racer.n64", "Zip.zip")} == {"SUPER PLUMBER 64", "RACER- 64", "ZIPPED"}
+    put(textures.MUPEN, "[Core]\nVersion = 1.01\n\n[Video-GLideN64]\ntxHiresEnable = False\nFXAA = 1\n\n[Video-Rice]\ntxHiresEnable = 7\n")
+    make_zip(folder("n64") / "a.zip", ["Pack/hires_texture/SUPER PLUMBER 64/x/SUPER PLUMBER 64#0A1B2C3D#0#2_all.png", "Pack/readme.txt",
+                                       "Pack/hires_texture/SUPER PLUMBER 64/SUPER PLUMBER 64#0A1B2C3D#2#1#00AA11BB_ciByRGBA.png"])
+    put(folder("n64") / "RACER- 64_HIRESTEXTURES.htc", b"cache"), put(folder("n64") / "NEW_HIRESTEXTURES.hts")
+    before = tree(core.USERDATA)
+    waiting = {p["name"]: p for p in scan()[0]}
+    assert waiting["a"]["games"] == {"SUPER PLUMBER 64": "Pack/hires_texture/SUPER PLUMBER 64"} and waiting["a"]["titles"] == {"SUPER PLUMBER 64": "Plumber"}
+    racer = waiting["RACER- 64_HIRESTEXTURES"]
+    assert racer["titles"] == {"RACER- 64_HIRESTEXTURES.htc": "Racer"} and ".hts" in waiting["NEW_HIRESTEXTURES"]["problem"]
+    textures.add(waiting["a"], waiting["a"]["games"]), textures.add(racer, racer["games"])
+    assert set(tree(core.USERDATA / "system/.local/share/mupen64plus/hires_texture")) == {
+        "SUPER PLUMBER 64/x/SUPER PLUMBER 64#0A1B2C3D#0#2_all.png", "SUPER PLUMBER 64/SUPER PLUMBER 64#0A1B2C3D#2#1#00AA11BB_ciByRGBA.png"}
+    assert (core.USERDATA / "system/.cache/mupen64plus/cache/RACER- 64_HIRESTEXTURES.htc").read_bytes() == b"cache"
+    conf = core.conf_all()
+    assert conf['n64["Plumber (USA).v64"].core'] == "gliden64" and conf['n64["Racer.n64"].mupen64plus_LoadHiResTextures'] == "True" and 'n64["Zip.zip"].core' not in conf
+    text = textures.MUPEN.read_text()
+    assert "txHiresEnable = True" in text and "txHiresFullAlphaChannel = True" in text and "txHiresEnable = 7" in text and "FXAA = 1" in text
+    have = {h["title"]: h for h in scan()[1]}
+    assert set(have) == {"Plumber", "Racer"}
+    textures.switch(have["Racer"], False)
+    assert {h["title"]: h["off"] for h in scan()[1]} == {"Plumber": False, "Racer": True}
+    back_to_start(before, 3)
+
+
+def test_n64_in_retroarch():
+    core.conf_edit({"n64.emulator": "libretro", "n64.core": "mupen64plus-next"})
+    put(core.ROMS / "n64/Plumber.z64", n64_rom("SUPER PLUMBER 64")), put(folder("n64") / "p/SUPER PLUMBER 64#0A1B2C3D#0#2_all.png")
+    (p,), _ = scan()
+    textures.add(p, p["games"])
+    assert (core.USERDATA / "bios/Mupen64plus/hires_texture/SUPER PLUMBER 64/SUPER PLUMBER 64#0A1B2C3D#0#2_all.png").exists() and not textures.MUPEN.exists()
+
+
+def test_nes_by_hash():
+    import hashlib
+    rom = b"NES\x1a" + bytes(12) + b"program" * 100
+    put(core.ROMS / "nes/Blob Quest (USA).nes", rom), put(core.ROMS / "nes/Other.nes", b"NES\x1aother")
+    with zipfile.ZipFile(folder("nes") / "blobhd.zip", "w") as z:
+        z.writestr("blob/hires.txt", f"<ver>106\n<supportedRom>{'0' * 40},{hashlib.sha1(rom[16:]).hexdigest().upper()}\n<img>a.png\n")
+        z.writestr("blob/a.png", "png")
+    before = tree(core.USERDATA)
+    (p,), _ = scan()
+    assert p["games"] == {"Blob Quest (USA)": "blob"}
+    textures.add(p, p["games"])
+    assert set(tree(core.USERDATA / "bios/HdPacks")) == {"Blob Quest (USA)/hires.txt", "Blob Quest (USA)/a.png"}
+    assert core.conf_all()['nes["Blob Quest (USA).nes"].core'] == "mesen"
+    back_to_start(before)
+
+
+def test_psp_and_3ds():
+    pycdlib = pytest.importorskip("pycdlib")
+    iso = pycdlib.PyCdlib()
+    iso.new()
+    iso.add_fp(io.BytesIO(b"ULUS-10064|0001|G"), 17, "/UMD_DATA.BIN;1")
+    iso.write(str(core.ROMS / "psp/Pocket Game.iso"))
+    put(core.ROMS / "3ds/Island.3ds", bytes(0x100) + b"NCSD" + bytes(4) + (0x0004000000112233).to_bytes(8, "little") + bytes(32))
+    make_zip(folder("psp") / "hd.zip", ["Some pack/new/a.png"])
+    with zipfile.ZipFile(folder("psp") / "hd.zip", "a") as z:
+        z.writestr("Some pack/textures.ini", "[options]\nversion = 1\n[games]\nULES00151 = textures.ini\nULUS10064 = textures.ini\n[hashes]\nx = new/a.png\n")
+    put(folder("3ds") / "pack/load/textures/0004000000112233/tex1_64x64_0123456789ABCDEF_13.png")
+    before = tree(core.USERDATA)
+    waiting = {p["system"]: p for p in scan()[0]}
+    assert waiting["psp"]["titles"] == {"ULUS10064": "Pocket Game"} and waiting["3ds"]["titles"] == {"0004000000112233": "Island"}
+    textures.add(waiting["psp"], waiting["psp"]["games"]), textures.add(waiting["3ds"], waiting["3ds"]["games"])
+    assert set(tree(core.CONFIGS / "ppsspp/PSP/TEXTURES")) == {"ULUS10064/textures.ini", "ULUS10064/new/a.png"}
+    assert (core.SAVES / "3ds/azahar-emu/load/textures/0004000000112233/tex1_64x64_0123456789ABCDEF_13.png").exists()
+    assert core.conf_all()["3ds.azahar_custom_textures"] == "1-normal"
+    back_to_start(before, 2)
+
+
+def test_ps1_kinds():
+    ps2_iso(core.ROMS / "psx/Old One.iso", b"SLUS_005.94")
+    put(folder("psx") / "good/SLUS-00594/vram-write-0123456789abcdef0123456789abcdef.png"), put(folder("psx") / "SLUS-00594 beetle/0a1b2c3d-11223344.png")
+    waiting = {p["name"]: p for p in scan()[0]}
+    assert "another PS1 emulator" in waiting["SLUS-00594 beetle"]["problem"] and waiting["good"]["titles"] == {"SLUS-00594": "Old One"}
+    assert "DuckStation" in textures.add(waiting["good"], waiting["good"]["games"])
+    assert (core.CONFIGS / "duckstation/textures/SLUS-00594/vram-write-0123456789abcdef0123456789abcdef.png").exists()

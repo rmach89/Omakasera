@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Looks in a copy of batocera.linux for every name the app relies on. usage: check_batocera.py /path/to/batocera.linux"""
+import re
 import sys
 from pathlib import Path
 
 CODE = {"pcsx2_texture_replacements": "PS2 texture option", "hires_textures": "GameCube and Wii texture option", "GamePaths": "Cemu's folder list",
-        "-controller": "N64 layout option", "chdman": "chdman", "'Textures'|\"Textures\"": "PCSX2's texture folder"}
+        "-controller": "N64 layout option", "mupen64plus_LoadHiResTextures": "N64 texture option", "mesen_hdpacks": "NES texture option",
+        "azahar_custom_textures": "3DS texture option", "duckstation_custom_textures": "PS1 texture option", "SaveFilePath": "melonDS's save folder",
+        "/usr/bin/azahar": "Azahar", "/userdata/system/configs/ppsspp/PSP": "PPSSPP's folder", "/usr/bin/melonDS": "melonDS", "gameStart": "scripts around games", "chdman": "chdman", "'Textures'|\"Textures\"": "PCSX2's texture folder"}
 
 
 def main(root):
     text = []
     for folder in ("python-src", "package/batocera/core/batocera-configgen", "package/batocera/emulators"):
         for path in (root / folder).rglob("*") if (root / folder).is_dir() else ():
-            if path.suffix in (".py", ".yml", ".mk") and path.is_file():
+            if path.suffix in (".py", ".yml", ".mk", ".patch") and path.is_file():
                 text.append(path.read_text(errors="replace"))
     text = "\n".join(text)
     missing = [what for names, what in CODE.items() if not any(n in text for n in names.split("|"))]
@@ -20,6 +23,15 @@ def main(root):
                        ("package/batocera/emulationstation/batocera-emulationstation/controllers/es_input.cfg", "the list of controllers")):
         if not (root / path).exists():
             missing.append(what)
+    number = re.search(r"BATOCERA_SYSTEM_VERSION\s*=\s*(\d+)", (root / "package/batocera/core/batocera-system/batocera-system.mk").read_text())
+    if number and int(number[1]) >= 44:
+        for name in ("ps3.toolbox", "ps4.toolbox"):
+            tool = root / "package/batocera/core/batocera-desktopapps/toolbox" / name
+            if not tool.exists() or '"--keep"' not in tool.read_text():
+                missing.append(f"the right-click tool {name}, with its --keep option")
+    dolphin = root / "package/batocera/emulators/dolphin-emu/dolphin-emu.mk"
+    if dolphin.exists() and "USE_MGBA=OFF" not in dolphin.read_text():
+        print("::notice::Dolphin may now have its Game Boy Advance part, so GBA games in GameCube games could be possible.")
     for what in missing:
         print(f"::error::Not found in this Batocera any more: {what}")
     print("Everything is still there." if not missing else "")

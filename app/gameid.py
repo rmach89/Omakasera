@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Reads the ID out of a PS2, GameCube or Wii disc image: SLUS-20312, GALE01."""
+"""Reads the ID out of a game: SLUS-20312 (PS1, PS2), GALE01 (GameCube, Wii), ULUS10064 (PSP), the title ID of a 3DS game,
+and the name inside an N64 cartridge."""
 import contextlib
+import hashlib
 import re
 import struct
 import subprocess
 import tempfile
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -115,42 +118,112 @@ class Sectors:
 
 
 def playstation2(path):
-    """The serial from SYSTEM.CNF, as PCSX2 writes it, or None."""
+    """The serial from a PS1 or PS2 disc's SYSTEM.CNF, as PCSX2 and DuckStation write it, or None."""
     path = Path(path)
+    if path.suffix.lower() == ".m3u":
+        import discs
+        first = next(iter(discs.read_playlist(path)[0]), None)
+        path = first and discs.find_file(path.parent, first)
+        if not path or path.suffix.lower() == ".m3u":
+            return None
     if path.suffix.lower() == ".cue":
         m = re.search(rb'FILE\s+"([^"]+)"', path.read_bytes())
         if not m:
             return None
         path = path.with_name(m.group(1).decode(errors="surrogateescape"))
+    m = PS2.search(first_sector(path, b"SYSTEM.CNF"))
+    return f"{m[1].decode().upper()}-{m[2].decode()}{m[3].decode()}" if m else None
+
+
+def first_sector(path, name):
+    """The first 2048 bytes of a file in a disc's top folder."""
     disc = Sectors(path)
     try:
         volume = disc.read(16)
         if volume[1:6] != b"CD001":
-            return None
+            return b""
         where, length = struct.unpack("<I", volume[158:162])[0], struct.unpack("<I", volume[166:170])[0]
         folder = disc.read(where, min(16, max(1, -(-length // 2048))))
-        at = folder.find(b"SYSTEM.CNF")
+        at = folder.find(name)
         if at < 33:
-            return None
-        record = folder[at - 33:at]
-        m = PS2.search(disc.read(struct.unpack("<I", record[2:6])[0]))
-        return f"{m[1].decode().upper()}-{m[2].decode()}{m[3].decode()}" if m else None
+            return b""
+        return disc.read(struct.unpack("<I", folder[at - 31:at - 27])[0])
     finally:
         disc.close()
+
+
+def psp(path):
+    m = re.match(rb"([A-Z]{4})-?(\d{5})", first_sector(path, b"UMD_DATA.BIN"))
+    return (m[1] + m[2]).decode() if m else None
+
+
+def nintendo3ds(path):
+    with Path(path).open("rb") as f:
+        head = f.read(0x120)
+    at = {b"NCSD": 0x108, b"NCCH": 0x118}.get(head[0x100:0x104])
+    number = int.from_bytes(head[at:at + 8], "little") if at else 0
+    return f"{number:016X}" if number >> 48 == 4 else None
+
+
+def cartridge(path, endings):
+    """(name, how to open it) of the ROM in a file or a zip."""
+    path = Path(path)
+    if path.suffix.lower() != ".zip":
+        return path.name, lambda: path.open("rb")
+    with zipfile.ZipFile(path) as z:
+        name = next((n for n in z.namelist() if n.lower().endswith(endings)), None)
+    return name and Path(name).name, lambda: zipfile.ZipFile(path).open(name)
+
+
+def n64(path):
+    """The name inside the cartridge, which is what N64 texture packs go by."""
+    name, opened = cartridge(path, (".z64", ".n64", ".v64"))
+    if not name:
+        return None
+    with opened() as f:
+        head = f.read(64)
+    if head[:4] == b"\x37\x80\x40\x12":
+        head = b"".join(head[i + 1:i + 2] + head[i:i + 1] for i in range(0, 64, 2))
+    elif head[:4] == b"\x40\x12\x37\x80":
+        head = b"".join(head[i:i + 4][::-1] for i in range(0, 64, 4))
+    if head[:1] != b"\x80":
+        return None
+    title = head[32:52].split(b"\0")[0].rstrip(b" ")
+    if not title or any(c < 32 or c > 126 for c in title) or b"/" in title:
+        return None
+    return title.decode().replace(":", "-")
+
+
+def nes(path):
+    """Mesen looks for a folder with the ROM's own file name, or the name in its zip."""
+    name, _ = cartridge(path, (".nes", ".unf", ".unif"))
+    return name and Path(name).stem
+
+
+def nes_hashes(path):
+    """The SHA-1 of the ROM, with and without its header: packs list the ROMs they're for."""
+    with cartridge(path, (".nes", ".unf", ".unif"))[1]() as f:
+        data = f.read(16 << 20)
+    return {hashlib.sha1(d).hexdigest() for d in (data, data[16:])}
+
+
+READERS = {"ps2": (playstation2, ".iso .chd .cso .bin"), "psx": (playstation2, ".cue .chd .iso .img .bin .m3u"), "psp": (psp, ".iso .cso .chd"),
+           "3ds": (nintendo3ds, ".3ds .cci .cxi .app"), "n64": (n64, ".z64 .n64 .v64 .zip"), "nes": (nes, ".nes .unf .unif .zip")}
 
 
 def library(system):
     """[{"name", "path", "id"}] of the games on this computer whose ID could be read."""
     folder, extensions = core.systems().get(system, (core.ROMS / system, set()))
-    read = playstation2 if system == "ps2" else nintendo
-    good = {".iso", ".chd", ".cso", ".bin"} if system == "ps2" else {".iso", ".rvz", ".gcz", ".gcm", ".ciso", ".wbfs", ".wia", ".m3u"}
+    read, good = READERS.get(system, (nintendo, ".iso .rvz .gcz .gcm .ciso .wbfs .wia .m3u"))
+    good = set(good.split())
     found = []
     for here, files in core.walk(folder) if folder.is_dir() else ():
+        sheets = system == "psx" and any(f.lower().endswith(".cue") for f in files)
         for name in files:
             path = here / name
-            if path.suffix.lower() in good:
+            if path.suffix.lower() in good and not (sheets and path.suffix.lower() == ".bin"):
                 game = None
-                with contextlib.suppress(OSError, ValueError, struct.error, zlib.error, subprocess.SubprocessError):
+                with contextlib.suppress(OSError, ValueError, struct.error, zlib.error, subprocess.SubprocessError, zipfile.BadZipFile, NotImplementedError, RuntimeError):
                     game = read(path)
                 if game:
                     found.append({"name": core.nice(name), "path": str(path), "id": game})

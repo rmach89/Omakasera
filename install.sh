@@ -92,7 +92,7 @@ install() {
         mkdir "$TMP/new" && tar -xzf "$TMP/omakasera.tar.gz" -C "$TMP/new" || fail "The download is damaged. Try again."
         FROM=$(echo "$TMP"/new/*/app)
     fi
-    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
+    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py starters.py slot2.py threeds.py hook.sh raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
         [ -s "$FROM/$f" ] || fail "$f is missing from the download."
     done
     python3 - "$FROM" <<'CHECK' || fail "The download is damaged. Try again."
@@ -113,7 +113,7 @@ CHECK
     if from_bua; then echo bua; else echo github; fi > "$APP/installed-from"    # who updates it
     cp "$APP/service.sh" "$SERVICE" || fail "The service couldn't be written."
     rm -f "$APP/title.ttf" "$APP/title-font-license.txt"    # from version 1.1
-    chmod a+x "$APP/run.sh" "$SERVICE"
+    chmod a+x "$APP/run.sh" "$APP/hook.sh" "$SERVICE"
     batocera-services enable omakasera
     batocera-services start omakasera
     [ -L /usr/share/applications/omakasera.desktop ] || bash "$SERVICE" start
@@ -147,12 +147,13 @@ uninstall() {
         batocera-services disable omakasera
         rm -f "$SERVICE"
     fi
-    rm -f /usr/share/applications/omakasera.desktop
+    rm -f /usr/share/applications/omakasera.desktop "$SYSTEM/scripts/omakasera"
+    [ -f /usr/bin/melonDS.batocera ] && mv -f /usr/bin/melonDS.batocera /usr/bin/melonDS    # only if a DS game was cut off
     [ -f "$LIST" ] && listed && list_edit -d "/gameList/game[path='./Omakasera.sh']"
     rm -f "$ENTRY" "$ENTRY.keys" "$LOGO" "$SYSTEM/logs/omakasera.log" "$SYSTEM/logs/omakasera.old"
     # program files only; the undo history may hold the user's older texture packs and playlists
     for f in "$APP"/*; do
-        case "${f##*/}" in history|kept|packs.json|wiiu-seen.json) ;; *) rm -rf "$f" ;; esac
+        case "${f##*/}" in history|kept|packs.json|wiiu-seen.json|slot2-saves) ;; *) rm -rf "$f" ;; esac
     done
     rm -f "$APP/wiiu-seen.json"                 # settings.json only holds a skipped update, so it goes too
     [ -z "$(ls -A "$APP/history" "$APP/kept" 2>/dev/null | grep -v ':$' | grep .)" ] && rm -rf "$APP/history" "$APP/kept" "$APP/packs.json"

@@ -16,12 +16,14 @@ import pygame  # noqa: E402
 
 import core  # noqa: E402
 import discs  # noqa: E402
-import gameid  # noqa: E402
 import helping  # noqa: E402
 import pads  # noqa: E402
 import report  # noqa: E402
+import slot2  # noqa: E402
+import starters  # noqa: E402
 import textures  # noqa: E402
 import update  # noqa: E402
+import threeds  # noqa: E402
 import wiiu  # noqa: E402
 
 INK, CREAM, GOLD, MUTED = (255, 255, 255), (255, 236, 196), (255, 214, 64), (176, 188, 230)
@@ -36,8 +38,12 @@ DOTS = {".": None, "w": INK, "g": (150, 160, 190), "d": (64, 72, 110), "c": CYAN
 PICTURES = {
     "discs": ("....gggggg......", "..ggwwwwggg.....", ".gwwwcccwwwg....", ".gwwcccccwwg....", "gwwwcckkccwwgggg", "gwwcckwwkccwwwgg", "gwwcckwwkccwwwwg", "gwwwcckkccwwpwwg",
               ".gwwcccccwwppwwg", ".gwwwcccwwgpkkwg", "..ggwwwwgggkwkpg", "....gggggwgpkkwg", "......gwwwwppwwg", ".......gwwwwwwg.", "........ggwwgg..", "..........gg...."),
+    "starters": ("................", ".dddddddddddddd.", ".dkkkkkkkkkkkkd.", ".dknnkkkkkkkkkd.", ".dkknnkkkkkkkkd.", ".dkkknnkkkkkkkd.", ".dkknnkkkkkkkkd.", ".dknnkkcccckkkd.",
+                 ".dkkkkkkkkkkkkd.", ".dddddddddddddd.", "......gggg......", "....gggggggg....", "..wwwwwwwwwwww..", ".wgwgwgwgwgwgww.", ".wwgwgwgwgwgwgw.", ".wwwwwwwwwwwwww."),
     "textures": ("dddddddddddddddd", "dccccccccccccccd", "dcccccccccyyyccd", "dccccccccyyyyycd", "dccccccccyyyyycd", "dccccwcccyyyyycd", "dcccwwwcccyyyccd", "dccwwggwcccccccd",
                  "dcwwgggggcccwccd", "dcwgggggggcwwwcd", "dngggggggggwggwd", "dnngggggggggggnd", "dnnnnnnnnnnnnnnd", "dnnnnnnnnnnnnnnd", "dddddddddddddddd", "................"),
+    "slot2": ("..dddddddddddd..", "..dkkkkkkkkkkd..", "..dknnnnnnnnkd..", "..dknnnnnnnnkd..", "..dkkkkkkkkkkd..", "..dddddddddddd..", ".gggggggggggggg.", ".dddddddddddddd.",
+              ".dkdkkkkkkkkdcd.", ".dddkccccccckdd.", ".dkdkkkkkkkkdcd.", ".dddddddddddddd.", "....nnnnnnnn....", "....nwwwwwwn....", "....nnnnnnnn....", "................"),
     "wiiu": (".......nn.......", ".......nn.......", ".......nn.......", "....nnnnnnnn....", ".....nnnnnn.....", "......nnnn......", ".......nn.......", "................",
              "gg............gg", "gwg..........gwg", "gwwgggggggggggwg", "gwwwwwwwwwwwwwwg", "gwwccwwwwwwwppwg", "gwwccwwwwwwwppwg", "gggggggggggggggg", "................"),
     "pads": ("................", "................", "................", "..gggg....gggg..", ".gwwwwggggwwwwg.", "gwwwwwwwwwwwwwwg", "gwwkwwwwwwwwcwwg", "gwkkkwwddwwywrwg",
@@ -68,6 +74,7 @@ class App:
         self.busy, self.result, self.worker = None, None, None
         self.toast, self.toast_until = None, 0
         self.found, self.waiting, self.have, self.wiiu, self.past, self.pads = [], [], [], None, [], []
+        self.ports, self.packages, self.cias, self.slots = [], [], [], []
         self.games = {}
         self.running, self.dirty = True, True
         self.newer, self.again = None, False                   # a newer release; whether to open again after closing
@@ -147,12 +154,16 @@ class App:
     def load(self):
         core.make_folders()
         self.found = discs.scan()
-        self.games = {s: gameid.library(s) for s in textures.SYSTEMS}
+        self.ports = starters.scan()
+        self.games = textures.libraries()
         self.rescan()
 
     def rescan(self):
         self.waiting, self.have = textures.scan(self.games)
         self.wiiu = wiiu.scan()
+        self.cias = threeds.scan() if threeds.available() else []
+        self.slots = slot2.scan() if slot2.available() else []
+        self.packages = starters.packages()
         self.past = core.history()
         self.pads = pads.scan()
 
@@ -210,6 +221,7 @@ class App:
             finally:
                 if rescan_discs:
                     self.found = discs.scan()
+                    self.ports = starters.scan()
                 self.rescan()
 
         self.job(work, lambda: got["text"] and self.say(got["text"]), busy)
@@ -236,15 +248,22 @@ class App:
         ready = sum(f["on"] for f in self.found)
         packs = sum(1 for p in self.waiting if not p["problem"])
         w = self.wiiu or {"move": [], "ready": [], "linked": True}
-        wii = len(w["move"]) or (len(w["ready"]) if not w["linked"] else 0)
+        wii = (len(w["move"]) or (len(w["ready"]) if not w["linked"] else 0)) + sum(c["state"] == "new" for c in self.cias)
+        ready_too = len(w["ready"]) + sum(c["state"] == "in" for c in self.cias)
+        linked, match = sum(bool(g["gba"]) for g in self.slots), sum(bool(g["good"]) for g in self.slots)
         todo = sum(p["state"] in ("new", "wrong", "helper") for p in self.pads)
+        ports = len(self.ports) + sum(p["new"] for p in self.packages)
         return [
             ("discs", "Multi-disc games", "Several discs become one game in your list. Saves and artwork come along.",
              (f"{ready} TO FIX", True) if ready else (f"{len(self.found)} TO CHECK", True) if self.found else ("ALL GOOD", False), self.open_discs),
-            ("textures", "HD texture packs", "Sharper PS2, GameCube and Wii games. Drop a pack in, press a button.",
+            ("starters", "PC games & ports", "Games you copied in that don't show up, like DOS, ScummVM or Quake. It makes the launch files.",
+             (f"{ports} TO SET UP", True) if ports else ("ALL GOOD", False), self.open_ports),
+            ("textures", "HD texture packs", "Sharper N64, NES, PlayStation, GameCube, Wii, PSP and 3DS games. Drop a pack in, press a button.",
              (f"{packs} TO ADD", True) if packs else (f"{len(self.have)} IN USE", False) if self.have else ("ADD ONE", False), self.open_textures),
-            ("wiiu", "Wii U updates & DLC", "One folder for all of them, and nothing to install.",
-             (f"{wii} TO SET UP", True) if wii else (f"{len(w['ready'])} READY", False) if w["ready"] else ("ADD SOME", False), self.open_wiiu),
+            ("wiiu", "Updates & DLC", "For Wii U and 3DS games. Copy them to one folder, press a button.",
+             (f"{wii} TO SET UP", True) if wii else (f"{ready_too} READY", False) if ready_too else ("ADD SOME", False), self.open_wiiu),
+            ("slot2", "GBA games in DS games", "Bring Pokemon from your GBA games to your DS games, like on the first Nintendo DS.",
+             (f"{linked} IN", False) if linked else (f"{match} MATCH" + ("ES" if match > 1 else ""), False) if match else ("HAVE A LOOK", False), self.open_slot2),
             ("pads", "Controllers", "Original controllers on raphnet adapters, and both Steam Controllers.",
              (f"{todo} TO SET UP", True) if todo else (f"{len(self.pads)} READY", False) if self.pads else ("PLUG ONE IN", False), self.open_pads),
             ("undo", "Undo", "Puts your last change back the way it was.", (f"{len(self.past)} SAVED", False) if self.past else ("NOTHING YET", False), self.open_undo),
@@ -279,6 +298,53 @@ class App:
         else:
             flip()
 
+    # ------------------------------------------------------------- PC games and ports
+    def open_ports(self):
+        self.show("PC games & ports", "Copied in, but not ready to play yet. Undo puts everything back.", self.port_items)
+
+    def port_items(self):
+        picked, items, titles = [p for p in self.ports if p["on"]], [], core.system_titles()
+        if picked:
+            items.append({"label": f"Set up {len(picked)} game{'s' if len(picked) > 1 else ''}", "go": True,
+                          "act": lambda: self.do(lambda: starters.fix(picked), "Setting up...", True)})
+        for p in self.ports:
+            act = (lambda p=p: self.pick_start(p)) if p["choices"] else (lambda p=p: (p.update(on=not p["on"]), self.fresh()))
+            items.append({"label": p["name"], "line": p["why"], "tag": titles.get(p["system"], p["system"]), "tick": p["on"], "warn": not p["on"], "act": act})
+        for k in self.packages:
+            n = k["count"]
+            items.append({"label": f"Turn {n} package{'s' if n > 1 else ''} into games", "line": f"{core.size_text(k['size'])} of .pkg files, with Batocera's own tool",
+                          "tag": titles.get(k["system"], k["system"]), "new": k["new"], "act": lambda k=k: self.ask_packages(k)})
+        if not items:
+            items.append({"label": "Nothing to set up", "line": "Every game Omakasera knows about can be started.", "tick": None})
+        items.append({"label": "What does it find?", "line": "Where games go, and which ones", "help": True, "act": lambda: self.tell(
+            "What it finds", f"Copy a game's whole folder into its system's folder in roms on {SHARE}, then look again.|"
+            "DOS, Windows, ScummVM, EasyRPG, PS3 and PS4 folders, Lindbergh|Quake 1 to 3, Doom 3, Half-Life, Duke Nukem 3D, Blood, Shadow Warrior|"
+            "Fallout 1 and 2, Jedi Knight, Medal of Honor, Descent, Keen, Jazz Jackrabbit|Sonic Mania, Sonic 3 A.I.R., Sonic 1, 2 and CD, Theme Hospital, and more")})
+        items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...", True)})
+        return items
+
+    def pick_start(self, p):
+        def choose(ops, label):
+            self.pages.pop()
+            p.update(ops=ops, on=True, why=f"Your pick: {label}")
+
+        items = [{"label": label, "line": "The likeliest one" if not i and p["system"] in ("dos", "windows") else "", "act": lambda o=ops, n=label: choose(o, n)}
+                 for i, (label, ops) in enumerate(p["choices"])]
+        if p["on"]:
+            items.append({"label": "Leave this game alone", "line": "", "help": True, "act": lambda: (self.pages.pop(), p.update(on=False))})
+        self.show("What starts it?" if p["system"] in ("dos", "windows") else "Which one is it?", p["name"], lambda: items)
+
+    def ask_packages(self, k):
+        def go(keep):
+            def progress(line):
+                self.busy, self.dirty = self.fit(line, 13, self.W - 140, "pixel"), True
+            self.do(lambda: starters.convert(k["system"], keep, progress), "Starting Batocera's tool...", True)
+
+        self.ask("Turn packages into games?", "This runs the tool from Batocera's right-click menu. It can take a while, and needs about twice the packages' size as free space. "
+                 "By itself it deletes the packages when it's done. Keep them, and you can undo it.",
+                 ("Keep packages", lambda: go(True)), ("Delete them after", lambda: self.ask("Delete the packages after?", "Each one is deleted once its game is made. This can't be undone.",
+                                                                                               ("Delete them after", lambda: go(False)), ("Cancel", None), sel=1)), ("Cancel", None))
+
     # ------------------------------------------------------------- texture packs
     def open_textures(self):
         self.show("HD texture packs", "Packs you downloaded: a .zip, .7z or unpacked folder", self.texture_items)
@@ -298,8 +364,8 @@ class App:
                           "tick": not h["off"], "act": lambda h=h: self.ask_have(h)})
         items.append({"label": "Where do packs go?", "line": "Folders and how it works", "help": True, "act": lambda: self.tell(
             "Where packs go", "Download a texture pack made for your game and copy it, still zipped, to one of these folders on "
-            f"{SHARE}:|updates_dlc/ps2-content/textures|updates_dlc/gamecube-content/textures|updates_dlc/wii-content/textures|"
-            "Then open this screen again. Packs only work with the standalone PCSX2 and Dolphin emulators.")})
+            f"{SHARE}:|updates_dlc/n64-content/textures|updates_dlc/ps2-content/textures|and so on, for nes, psx, psp, 3ds, gamecube and wii.|"
+            "N64 and NES games are set to an emulator that shows packs, with the same saves.")})
         items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         return items
 
@@ -346,9 +412,65 @@ class App:
                                                 ("Delete", lambda: self.do(lambda: textures.remove(h) or "The pack is deleted", "Deleting...")), ("Keep it", None), sel=1)),
                  ("Cancel", None))
 
-    # ------------------------------------------------------------- Wii U
+    # ------------------------------------------------------------- a GBA game in a DS game's second slot
+    def open_slot2(self):
+        self.show("GBA games in DS games", "Like the second slot of the first Nintendo DS", self.slot2_items)
+
+    def slot2_items(self):
+        items = []
+        if not slot2.available():
+            items.append({"label": "Not on this computer", "line": "Batocera has no melonDS here, the emulator that can do this.", "tick": None})
+        elif lacking := slot2.missing_bios():
+            items.append({"label": "DS system files are missing", "line": f"bios folder: {', '.join(lacking)}", "warn": True, "act": lambda: self.tell(
+                "DS system files", f"melonDS needs these in the bios folder on {SHARE}:|{', '.join(lacking)}|They come from your own Nintendo DS. Omakasera can't supply them.")})
+        elif not self.slots:
+            items.append({"label": "No DS games found", "line": "They go in roms/nds, as .nds files", "tick": None})
+        else:
+            for g in self.slots:
+                line = f"With {core.nice(g['gba'].name)}" if g["gba"] else f"Goes with {core.nice(g['good'][0][0].name)}" if g["good"] else "Second slot empty"
+                items.append({"label": g["name"], "line": line, "tick": bool(g["gba"]), "new": bool(g["good"] and not g["gba"]), "act": lambda g=g: self.pick_cartridge(g)})
+        items.append({"label": "What is this for?", "line": "Pokemon, Mega Man, Advance Wars and more", "help": True, "act": lambda: self.tell(
+            "The second slot", "Some DS games look for a GBA game in the second slot. Pokemon Diamond, Pearl, Platinum, HeartGold and SoulSilver can bring Pokemon over from "
+            "your GBA games. Mega Man ZX and Advance Wars: Dual Strike have extras.|Your GBA save is only read, so nothing leaves it. Both games usually have to be from the same region.")})
+        return items
+
+    def pick_cartridge(self, g):
+        good, items = dict(g["good"]), []
+        if g["gba"]:
+            items.append({"label": "Take the cartridge out", "line": core.nice(g["gba"].name), "act": lambda: self.put_cartridge(g, None)})
+        for gba in sorted(slot2.cartridges(), key=lambda p: p not in good):
+            items.append({"label": core.nice(gba.name), "line": good.get(gba, ""), "new": gba in good, "act": lambda gba=gba: self.ask_cartridge(g, gba)})
+        if not items:
+            self.tell("No GBA games found", "They go in roms/gba, as .gba files or in a .zip.")
+            return
+        self.show("Which cartridge goes in?", g["name"], lambda: items)
+
+    def ask_cartridge(self, g, gba):
+        if core.emulator_of("nds", g["ds"].name)[0] == "melonds":
+            self.put_cartridge(g, gba)
+            return
+        self.ask("Play it in melonDS?", f"{g['name']} will start in melonDS from now on, the emulator that can do this. Its normal save comes along. "
+                 "Save states don't, so save inside the game first.", ("Yes", lambda: self.put_cartridge(g, gba)), ("Cancel", None))
+
+    def put_cartridge(self, g, gba):
+        self.pages.pop()
+        self.do(lambda: slot2.link(g["ds"], gba) or (f"{core.nice(gba.name)} is in" if gba else "The slot is empty"), "One moment...")
+
+    # ------------------------------------------------------------- updates and DLC
     def open_wiiu(self):
-        self.show("Wii U updates & DLC", "They stay in updates_dlc/wiiu-content, and Cemu uses them from there", self.wiiu_items)
+        self.show("Updates & DLC", "Wii U ones stay in their folder. 3DS ones are installed in Azahar.", self.wiiu_items)
+
+    def cia_items(self):
+        new = [c for c in self.cias if c["state"] == "new"]
+        what = {"update": "Update", "dlc": "DLC"}
+        lines = {"new": "Ready to install", "in": "Installed", "older": "A newer one is installed", "bad": "Not a 3DS update or DLC, or not finished copying"}
+
+        def progress(text):
+            self.busy, self.dirty = self.fit(text, 13, self.W - 140, "pixel"), True
+        if new:
+            yield {"label": f"Install {len(new)} for 3DS", "go": True, "act": lambda: self.do(lambda: threeds.install(new, progress), "Installing...")}
+        for c in self.cias:
+            yield {"label": c["label"], "line": lines[c["state"]], "tag": f"3DS {what[c['kind']]}", "tick": c["state"] == "in", "warn": c["state"] == "bad"}
 
     def wiiu_items(self):
         w, items = self.wiiu or {"move": [], "ready": [], "linked": True}, []
@@ -364,9 +486,10 @@ class App:
             version = f"Version {t['version']}" if t["version"] else "Ready"
             items.append({"label": t["label"], "line": version + (" (older than another one here, not used)" if t["older"] else ""),
                           "tag": what[t["kind"]], "tick": w["linked"] and not t["older"]})
+        items += self.cia_items()
         items.append({"label": "Where do they go?", "line": "Folders and how it works", "help": True, "act": lambda: self.tell(
-            "Where updates and DLC go", f"Copy each one's folder to {SHARE}:|updates_dlc/wiiu-content/updates|updates_dlc/wiiu-content/dlc|"
-            "It's the folder that has code, content and meta in it. Then open this screen again. Nothing is copied into Cemu, so it doesn't take space twice.")})
+            "Where updates and DLC go", f"Copy them to updates_dlc on {SHARE}:|wiiu-content/updates and wiiu-content/dlc|3ds-content/updates and 3ds-content/dlc|"
+            "Wii U: the folder that has code, content and meta in it. 3DS: decrypted .cia files. You can delete those once they're installed.")})
         items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         return items
 
@@ -586,7 +709,7 @@ class App:
             return
         if not self.pages:
             if a in ("up", "down"):
-                self.home = (self.home + (1 if a == "down" else -1)) % 6
+                self.home = (self.home + (1 if a == "down" else -1)) % len(self.cards())
             elif a == "ok":
                 self.cards()[self.home][4]()
             elif a == "back":
@@ -853,7 +976,8 @@ class App:
             rc = self.frame(x0, y, w, row - 6, color, (70, 22, 92) if on else (16, 12, 44), 3 if on else 2, glow=on)
             self.buttons.append((rc, lambda i=i, fn=fn: (setattr(self, "home", i), fn())))
             size = row - 20
-            self.picture(pic, x0 + 14, y + 7, size)
+            real = max(1, size * self.s // 16) * 16 / self.s     # pictures only grow in whole dots
+            self.picture(pic, x0 + 14 + (size - real) / 2, y + (row - 6 - real) / 2, real + .01)
             right = x0 + w - 12
             if self.wiiu is not None:
                 right -= self.tag(status, right, y + (row - 30) / 2, RED if alert else (92, 100, 170), 8) + 10

@@ -11,15 +11,37 @@ TOPICS = (
         "Press Hotkey + D-pad up or down to pick a disc in most emulators.",
         "Or press Hotkey + the bottom button, and open Disc Control in the menu.",
         "Tip: the hotkey is Select on most controllers.")),
-    ("Add an HD texture pack", "PS2, GameCube and Wii", (
+    ("Get a PC game or port to show up", "DOS, Windows, ScummVM, Quake and more", (
+        "Copy the game's whole folder into its system's folder in roms. DOS games go in roms/dos, for example.",
+        "Choose PC games & ports. What it recognizes has a tick.",
+        "If a game has an empty box, choose it and pick the program that starts it.",
+        "Choose Set up. Omakasera makes the launch file, and fixes folder names and uppercase files.",
+        "Tip: you need your own copy of the game. Batocera's notes suggest the GOG or Steam version for most of them.")),
+    ("Turn PS3 or PS4 packages into games", "Batocera 44 and newer", (
+        "Copy the .pkg files into roms/ps3 or roms/ps4. For PS3, put their .rap files next to them.",
+        "Choose PC games & ports, then the packages at the end of the list.",
+        "Keep the packages, or have them deleted when it's done.",
+        "Tip: it's the tool from the right-click menu in Batocera's file manager. Omakasera only runs it for you.")),
+    ("Add an HD texture pack", "N64, NES, PlayStation, GameCube, Wii, PSP, 3DS", (
         "Download a pack that's made for your game.",
-        "Copy it, still zipped, to updates_dlc/ps2-content/textures on the network share. GameCube and Wii have their own folder.",
+        "Copy it, still zipped, to updates_dlc/ps2-content/textures on the network share. Every system has its own folder.",
         "Choose HD texture packs, then the pack, then Add it.",
-        "Tip: packs need the standalone PCSX2 or Dolphin, not a libretro one.")),
+        "Tip: PS1 packs need DuckStation, and only its vram-write kind works. N64 packs must be .png or .htc, not .hts.")),
     ("Add a Wii U update or DLC", "No installing", (
         "Copy its folder, the one with code, content and meta in it, to updates_dlc/wiiu-content/updates or dlc.",
-        "Choose Wii U updates & DLC once, so Cemu notices it.",
+        "Choose Updates & DLC once, so Cemu notices it.",
         "Start the game as usual.")),
+    ("Install a 3DS update or DLC", "In Azahar", (
+        "Copy the .cia file to updates_dlc/3ds-content/updates or dlc.",
+        "Choose Updates & DLC, then Install.",
+        "Start the game as usual. The .cia file can be deleted now.",
+        "Tip: the file has to be decrypted. Azahar refuses encrypted ones.")),
+    ("Bring Pokemon from GBA to DS", "And other GBA and DS pairs", (
+        "Save in the GBA game first, inside the game. Pal Park needs the DS game to be far enough along.",
+        "Choose GBA games in DS games, then your DS game, then the GBA game.",
+        "Start the DS game from the menu as usual. For Pokemon, choose the migrate line in its own menu.",
+        "To use another GBA game, change the cartridge here first.",
+        "Tip: melonDS needs bios7.bin, bios9.bin and firmware.bin in the bios folder. Your GBA save is only read.")),
     ("Set up an old controller", "On a raphnet adapter", (
         "Plug the adapter in, with the controller in it.",
         "Choose Controllers, then the adapter.",

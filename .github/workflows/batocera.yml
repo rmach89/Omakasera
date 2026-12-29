@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest pygame pycdlib
+      - run: pip install pytest pygame pycdlib pyyaml
       - run: git clone -q --depth 1 --filter=blob:limit=400k -b ${{ matrix.batocera }} https://github.com/batocera-linux/batocera.linux.git ../batocera
       - run: python tools/check_batocera.py ../batocera
-      - run: BATOCERA_SOURCE=$PWD/../batocera python -m pytest -q tests/test_pads.py
+      - run: BATOCERA_SOURCE=$PWD/../batocera python -m pytest -q tests/test_pads.py tests/test_starters.py
