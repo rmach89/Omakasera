@@ -66,6 +66,8 @@ FOLDERS = (*((s, "textures") for s in ("ps2", "gamecube", "wii", "n64", "nes", "
 def make_folders():
     for system, kind in FOLDERS:
         content_folder(system, kind).mkdir(parents=True, exist_ok=True)
+    for name in ("patches", "saves"):                          # these don't say which system they're for
+        (CONTENT / name).mkdir(parents=True, exist_ok=True)
 
 
 # ---------------------------------------------------------------- batocera.conf
@@ -334,5 +336,5 @@ def size_text(n):
 
 def nice(name):
     """A file name without its extension and region tags."""
-    stem = re.sub(r"\.(iso|chd|cue|rvz|gcz|ciso|cso|m3u|wbfs|gcm|wia|gdi|bin|img|z64|n64|v64|nes|unf|unif|3ds|cci|cxi|app|cia|nds|gba|zip)$", "", Path(name).name, flags=re.I)
+    stem = re.sub(r"\.(iso|chd|cue|rvz|gcz|ciso|cso|m3u|wbfs|gcm|wia|gdi|bin|img|z64|n64|v64|nes|unf|unif|3ds|cci|cxi|app|cia|nds|gba|gbc?|sfc|smc|md|gen|sms|gg|pce|pbp|7z|zip)$", "", Path(name).name, flags=re.I)
     return re.sub(r"\s*[\(\[][^)\]]*[\)\]]", "", stem).strip() or stem

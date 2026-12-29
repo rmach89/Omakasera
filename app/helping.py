@@ -42,6 +42,16 @@ TOPICS = (
         "Start the DS game from the menu as usual. For Pokemon, choose the migrate line in its own menu.",
         "To use another GBA game, change the cartridge here first.",
         "Tip: melonDS needs bios7.bin, bios9.bin and firmware.bin in the bios folder. Your GBA save is only read.")),
+    ("Play a fan translation or ROM hack", "From a patch file", (
+        "Copy the patch, still zipped, to updates_dlc/patches on the network share.",
+        "Choose Hacks & saves, then the patch, then the game it's for.",
+        "Choose Make it. The patched game appears in your list as a game of its own.",
+        "Tip: the patch's page says which version of the game it needs. Your own game is never changed.")),
+    ("Use a save from another device", "GB, GBA, NES, SNES, DS and PS1", (
+        "Copy the .sav or .srm file to updates_dlc/saves on the network share.",
+        "Choose Hacks & saves, then the save.",
+        "Check the game, then choose Use it.",
+        "Tip: save states don't work in another emulator. Save inside the game first.")),
     ("Set up an old controller", "On a raphnet adapter", (
         "Plug the adapter in, with the controller in it.",
         "Choose Controllers, then the adapter.",

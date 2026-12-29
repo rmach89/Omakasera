@@ -10,15 +10,20 @@ import sys
 import threading
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+
 import pygame  # noqa: E402
 
 import core  # noqa: E402
 import discs  # noqa: E402
+import doctor  # noqa: E402
 import helping  # noqa: E402
 import pads  # noqa: E402
+import patches  # noqa: E402
 import report  # noqa: E402
+import saves  # noqa: E402
 import slot2  # noqa: E402
 import starters  # noqa: E402
 import textures  # noqa: E402
@@ -48,6 +53,8 @@ PICTURES = {
              "gg............gg", "gwg..........gwg", "gwwgggggggggggwg", "gwwwwwwwwwwwwwwg", "gwwccwwwwwwwppwg", "gwwccwwwwwwwppwg", "gggggggggggggggg", "................"),
     "pads": ("................", "................", "................", "..gggg....gggg..", ".gwwwwggggwwwwg.", "gwwwwwwwwwwwwwwg", "gwwkwwwwwwwwcwwg", "gwkkkwwddwwywrwg",
              "gwwkwwwwwwwwnwwg", "gwwwwwwwwwwwwwwg", "gwwwwggggggwwwwg", "gwwwg......gwwwg", ".ggg........ggg.", "................", "................", "................"),
+    "hacks": ("................", ".dddddddddddd...", ".dnnnnnnnnnnd...", ".dnwwwwwwwwnd...", ".dnwkkkkkkwnd...", ".dnwwwwwwwwnd...", ".dnwkkkkwwwnd...", ".dnwwwwwwwwnyy..",
+              ".dnnnnnnnnnyyyy.", ".dddddddddyygyyy", "..d.d.d.d.yyyyyy", "...........yyyy.", "..........yy.yy.", "................", "................", "................"),
     "undo": ("................", ".....y..........", "....yy..........", "...yyyyyyyy.....", "..yyyyyyyyyyy...", "...yyyyyyyyyyy..", "....yy....yyyy..", ".....y.....yyy..",
              "............yyy.", "............yyy.", "...........yyyy.", "..........yyyy..", "...yyyyyyyyyyy..", "...yyyyyyyyyy...", "................", "................"),
     "help": ("................", ".....pppppp.....", "....pppppppp....", "...ppp....ppp...", "...ppp....ppp...", "..........ppp...", ".........ppp....", "........ppp.....",
@@ -75,6 +82,7 @@ class App:
         self.toast, self.toast_until = None, 0
         self.found, self.waiting, self.have, self.wiiu, self.past, self.pads = [], [], [], None, [], []
         self.ports, self.packages, self.cias, self.slots = [], [], [], []
+        self.hacks, self.saves = [], []
         self.games = {}
         self.running, self.dirty = True, True
         self.newer, self.again = None, False                   # a newer release; whether to open again after closing
@@ -164,6 +172,7 @@ class App:
         self.cias = threeds.scan() if threeds.available() else []
         self.slots = slot2.scan() if slot2.available() else []
         self.packages = starters.packages()
+        self.hacks, self.saves = patches.scan(), saves.scan()
         self.past = core.history()
         self.pads = pads.scan()
 
@@ -253,6 +262,7 @@ class App:
         linked, match = sum(bool(g["gba"]) for g in self.slots), sum(bool(g["good"]) for g in self.slots)
         todo = sum(p["state"] in ("new", "wrong", "helper") for p in self.pads)
         ports = len(self.ports) + sum(p["new"] for p in self.packages)
+        hacks = sum(not p["made"] and not p["problem"] for p in self.hacks) + sum(s["state"] == "new" for s in self.saves)
         return [
             ("discs", "Multi-disc games", "Several discs become one game in your list. Saves and artwork come along.",
              (f"{ready} TO FIX", True) if ready else (f"{len(self.found)} TO CHECK", True) if self.found else ("ALL GOOD", False), self.open_discs),
@@ -264,6 +274,8 @@ class App:
              (f"{wii} TO SET UP", True) if wii else (f"{ready_too} READY", False) if ready_too else ("ADD SOME", False), self.open_wiiu),
             ("slot2", "GBA games in DS games", "Bring Pokemon from your GBA games to your DS games, like on the first Nintendo DS.",
              (f"{linked} IN", False) if linked else (f"{match} MATCH" + ("ES" if match > 1 else ""), False) if match else ("HAVE A LOOK", False), self.open_slot2),
+            ("hacks", "Hacks & saves", "Fan translations, ROM hacks, and saves from your other devices.",
+             (f"{hacks} TO DO", True) if hacks else ("ADD SOME", False), self.open_hacks),
             ("pads", "Controllers", "Original controllers on raphnet adapters, and both Steam Controllers.",
              (f"{todo} TO SET UP", True) if todo else (f"{len(self.pads)} READY", False) if self.pads else ("PLUG ONE IN", False), self.open_pads),
             ("undo", "Undo", "Puts your last change back the way it was.", (f"{len(self.past)} SAVED", False) if self.past else ("NOTHING YET", False), self.open_undo),
@@ -456,6 +468,121 @@ class App:
         self.pages.pop()
         self.do(lambda: slot2.link(g["ds"], gba) or (f"{core.nice(gba.name)} is in" if gba else "The slot is empty"), "One moment...")
 
+    # ------------------------------------------------------------- hacks, translations and saves
+    def open_hacks(self):
+        self.show("Hacks & saves", "Patches make a new game. The one you have isn't changed.", self.hack_items)
+
+    def hack_items(self):
+        items = []
+        for p in self.hacks:
+            line = p["problem"] or (f"Made: {Path(p['made']).stem}" if p["made"] else f"For {core.nice(p['game'][1].name)}" if p["game"] else "Choose which game it's for")
+            items.append({"label": p["name"], "line": line, "tag": "PATCH", "tick": bool(p["made"]), "warn": bool(p["problem"]), "new": not p["made"] and not p["problem"],
+                          **({} if p["problem"] else {"act": lambda p=p: self.pick_patch(p)})})
+        for s in self.saves:
+            line = s["why"] or (f"For {core.nice(s['game'][1].name)}" if s["game"] else "Choose which game it's for")
+            items.append({"label": s["name"], "line": line, "tag": "SAVE", "tick": s["state"] == "in", "warn": s["state"] == "bad", "new": s["state"] == "new",
+                          **({"act": lambda s=s: self.pick_save(s)} if s["state"] == "new" else {})})
+        items.append({"label": "Where do they go?", "line": "Folders and which kinds", "help": True, "act": lambda: self.tell(
+            "Where patches and saves go", f"Copy them to updates_dlc on {SHARE}:|patches: .ips, .bps, .ups, .xdelta or .ppf, zipped is fine|saves: .sav or .srm, for GB, GBA, NES, SNES and DS, "
+            "and PS1 memory cards|Name a save like its game and it's found by itself.")})
+        items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
+        return items
+
+    def pick_patch(self, p):
+        if p["game"]:
+            self.ask_patch(p, *p["game"], True)
+        else:
+            names = core.system_titles()
+            self.browse("Which system is it for?", [(s, names.get(s, s)) for s in patches.systems()], patches.games, lambda s, g: self.check_patch(p, s, g))
+
+    def check_patch(self, p, system, game):
+        got = {}
+        self.job(lambda: got.update(fits=patches.fits(p, system, game)), lambda: self.ask_patch(p, system, game, got["fits"]), "Comparing...")
+
+    def ask_patch(self, p, system, game, fits):
+        sure = {True: "It's the right version of the game.", False: "Careful: the patch's notes list another version of this game, so it may not work."}.get(
+            fits, "Omakasera will check whether it fits." if p["kind"] not in (".ips", ".ebp", ".ppf") else "This kind of patch can't always tell whether it fits, so try the game afterwards.")
+
+        def progress(text):
+            self.busy, self.dirty = text, True
+        self.ask("Make the patched game?", f"{patches.title(p, game)}|{sure}|{core.nice(game.name)} stays as it is.",
+                 ("Make it", lambda: (self.back_to("Hacks & saves"), self.do(lambda: f"{patches.make(p, system, game, progress)} is ready", "Patching..."))), ("Cancel", None))
+
+    def pick_save(self, s):
+        if s["game"]:
+            self.ask_save(s, *s["game"])
+        else:
+            names = core.system_titles()
+            self.browse("Which system is it from?", [(x, names.get(x, x)) for x in s["systems"]], saves.games, lambda x, g: self.ask_save(s, x, g))
+
+    def ask_save(self, s, system, game):
+        place = saves.place(system, game)
+        there = place and place.exists()
+        self.ask("Use this save?", f"For {core.nice(game.name)}. " + ("The save it has now is put aside, and Undo brings it back." if there else "It has no save yet."),
+                 ("Use it", lambda: (self.back_to("Hacks & saves"), self.do(lambda: saves.bring(s, system, game), "One moment..."))), ("Cancel", None), sel=1 if there else 0)
+
+    def back_to(self, title):
+        while self.pages and self.pages[-1]["title"] != title:
+            self.pages.pop()
+
+    def browse(self, title, systems, games, then):
+        """Choose a system, then a game, which can be found by typing a part of its name."""
+        def of(system, name):
+            found = games(system)
+
+            def page(some, note):
+                items = [{"label": core.nice(g.name), "line": g.name, "act": lambda g=g: then(system, g)} for g in some]
+                if len(found) > 12:
+                    items.insert(0, {"label": "Find by name", "line": f"{len(found)} games", "help": True, "act": lambda: search()})
+                self.show("Which game?", note, lambda: items or [{"label": "No games here", "line": "", "tick": None}])
+
+            def search():
+                def go(text):
+                    some = [g for g in found if all(w in g.name.lower() for w in text.lower().split())]
+                    if some:
+                        page(some, f"{name}: {text}")
+                    else:
+                        self.say("No game has that in its name")
+                self.writer = {"title": "Find a game", "ask": "A part of its name", "text": "", "key": (0, 0), "done": go}
+            page(found, name)
+        if len(systems) == 1:
+            of(*systems[0])
+        elif systems:
+            items = [{"label": name, "line": "", "act": lambda s=s, name=name: of(s, name)} for s, name in systems]
+            self.show(title, "", lambda: items)
+        else:
+            self.tell("No games found", "There's no game here that this could be for.")
+
+    # ------------------------------------------------------------- why won't it start?
+    def open_doctor(self):
+        got = {}
+
+        def done():
+            names, last = got["systems"], got["last"]
+            if last:
+                self.ask("Which game?", f"The last one you started was {core.nice(last[1].name)}.", ("That one", lambda: self.examine(*last)),
+                         ("Another one", lambda: self.browse("Which system?", names, doctor.games, self.examine)), ("Cancel", None))
+            else:
+                self.browse("Which system?", names, doctor.games, self.examine)
+        self.job(lambda: got.update(systems=doctor.systems(), last=doctor.last_played()), done, "Looking at your games...")
+
+    def examine(self, system, game):
+        got = {}
+
+        def progress(text):
+            self.busy, self.dirty = text, True
+
+        def done():
+            items = [{"label": o["name"], "line": o["line"], "warn": o["bad"], "tag": "PROBLEM" if o["bad"] else "MAYBE",
+                      "act": (lambda o=o: self.do(o["fix"], "One moment...") or self.pages.pop()) if o["fix"] else (lambda o=o: self.tell(o["name"], o["line"]))} for o in got["found"]]
+            if not any(o["bad"] for o in got["found"]):
+                items.insert(0, {"label": "The game's files look fine", "line": "Try another emulator: hold the button on the game, then its advanced options.", "tick": True})
+            if game.suffix.lower() == ".chd" and not any(o["bad"] for o in got["found"]):
+                items.append({"label": "Check the whole disc", "line": "Reads every byte, which takes a few minutes", "act": lambda: self.do(lambda: doctor.whole_disc(game), "Reading the whole disc...")})
+            items.append({"label": "Send to the developer", "line": "If this doesn't help", "help": True, "act": self.open_report})
+            self.show(core.nice(game.name), "What could keep it from starting", lambda: items)
+        self.job(lambda: got.update(found=doctor.look(system, game, self.ports, progress)), done, "Checking...")
+
     # ------------------------------------------------------------- updates and DLC
     def open_wiiu(self):
         self.show("Updates & DLC", "Wii U ones stay in their folder. 3DS ones are installed in Azahar.", self.wiiu_items)
@@ -567,7 +694,8 @@ class App:
         self.show("Help", "Choose something to see the steps", self.help_items)
 
     def help_items(self):
-        items = [{"label": "Send to the developer", "line": "Something is wrong, or you tried something and it works", "go2": True, "act": self.open_report}]
+        items = [{"label": "Send to the developer", "line": "Something is wrong, or you tried something and it works", "go2": True, "act": self.open_report},
+                 {"label": "Why won't this game start?", "line": "Checks a game for the usual causes", "act": self.open_doctor}]
         items += [{"label": name, "line": line, "act": lambda t=(name, line, steps): self.show_steps(*t)} for name, line, steps in helping.TOPICS]
         return items + [{"label": f"Omakasera {update.version()}", "line": "github.com/rmach89/Omakasera", "help": True, "act": lambda: self.tell(
             "About", "Omakase means \"I'll leave it to you\". Unofficial, and not made by the Batocera team. Free software, GPL-2.0-or-later. "

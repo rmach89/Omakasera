@@ -20,6 +20,7 @@ def main(root):
     text = "\n".join(text)
     missing = [what for names, what in CODE.items() if not any(n in text for n in names.split("|"))]
     for path, what in (("package/batocera/core/batocera-scripts/scripts/batocera-services", "batocera-services"),
+                       ("package/batocera/core/batocera-scripts/scripts/batocera-systems", "the BIOS checker"),
                        ("package/batocera/emulationstation/batocera-emulationstation/controllers/es_input.cfg", "the list of controllers")):
         if not (root / path).exists():
             missing.append(what)

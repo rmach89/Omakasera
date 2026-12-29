@@ -26,12 +26,12 @@ def test_by_controller():
         assert a.cards()[0][3] == ("1 TO FIX", True)
         a.act("ok"), a.draw(), a.act("ok"), wait(a)
         assert (core.ROMS / "psx/Q.m3u").exists() and a.toast == "1 game is ready"
-        a.act("back"), [a.act("down") for _ in range(6)], a.act("ok"), a.draw()
+        a.act("back"), [a.act("down") for _ in range(7)], a.act("ok"), a.draw()
         a.act("ok"), a.draw(), a.act("ok"), wait(a)
         assert not (core.ROMS / "psx/Q.m3u").exists()
         a.act("back"), a.act("back")
         assert not a.running
-        for i in range(5):
+        for i in range(6):
             a.cards()[i][4](), a.draw()
             for _ in range(12):
                 a.act("down"), a.act("ok"), a.draw(), a.act("back")

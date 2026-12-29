@@ -23,6 +23,7 @@ PROBLEMS = (
     ("PC games and ports", "A game isn't found, or doesn't start"),
     ("HD texture packs", "A pack isn't recognized, or doesn't show"),
     ("Updates and DLC", "Wii U or 3DS"),
+    ("A patch or a save", "It isn't recognized, or the game doesn't work"),
     ("GBA games in DS games", "The DS game doesn't see the cartridge"),
     ("A raphnet adapter", "A button is wrong, or it isn't seen"),
     ("A Steam Controller", "The 2015 or the 2026 one"),

@@ -98,6 +98,29 @@ Choose the DS game, then the GBA game. After that, start the DS game from the me
 
 Tested with the real melonDS 1.1, the version in Batocera 43 and 44, and a small test program that reads the cartridge and its save. Nobody has tried it with a commercial game yet.
 
+### Hacks, translations and saves
+
+| | The usual way | With Omakasera |
+|---|---|---|
+| **Fan translations and ROM hacks** | Find a patching tool for a PC, work out which version of the game it needs, patch, copy back | Copy the patch over, choose the game, press **Make it** |
+| **Saves from another device** | Rename each one just right, and find the folder and ending the emulator wants | Copy them over, press **Use it** |
+
+```
+updates_dlc/patches
+updates_dlc/saves
+```
+
+![Hacks and saves](images/hacks.png)
+
+- **Patches:** `.ips`, `.ebp`, `.bps`, `.ups`, `.xdelta` and `.ppf`, also zipped. The patched game is a new one next to yours, which isn't changed. For `.bps` and `.ups`, the right cartridge game is found by itself.
+- PS1 and other CD games can be `.chd` or `.cue`. For PS2, PSP, GameCube and Wii, the game has to be an `.iso`.
+- `updates_dlc/saves` is only where you drop saves off. The app puts them in Batocera's own `/userdata/saves`, in the right system's folder and with the name the emulator expects.
+- **Saves:** `.sav` and `.srm` for GB, GBC, GBA, NES, SNES and DS, and PS1 memory cards. A save that's already there is put aside, and Undo brings it back. Save states don't work in another emulator.
+
+### Why won't this game start?
+
+Under **Help**. It checks one game for missing or damaged files, unfinished copies, disc tracks with the wrong name, file types Batocera doesn't take, an emulator that's gone, a full drive, and missing BIOS files. For those it asks Batocera's own checker.
+
 ### PC games and ports
 
 | The usual way | With Omakasera |
@@ -149,6 +172,7 @@ Every change is written down before it's made. Undo puts them back one at a time
 - In `batocera.conf`, only the texture options and the settings of games you set up here.
 - While a DS game with a GBA cartridge runs, `/usr/bin/melonDS` is a small helper, and melonDS is put back afterwards. A symlink in `system/scripts` does that, and it's only there while a game has a cartridge.
 - In the N64 emulator's settings, whether HD textures are on.
+- Patched copies of games, and saves you bring over.
 - Launch files, and folders and files that were moved or renamed for a PC game or port.
 - In Cemu's settings, one extra game folder.
 - In EmulationStation's own list of controllers, the profile of a controller you set up here.

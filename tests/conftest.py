@@ -15,7 +15,7 @@ import pytest  # noqa: E402
 
 ES = {"psx": ".cue .chd .m3u .pbp", "saturn": ".cue .chd .m3u", "ps2": ".iso .chd .m3u .cso", "gamecube": ".iso .rvz .m3u .ciso",
       "wii": ".iso .rvz .wbfs", "wiiu": ".wua .rpx", "dreamcast": ".gdi .chd .m3u", "n64": ".z64 .n64 .v64 .zip", "nes": ".nes .zip",
-      "psp": ".iso .cso", "3ds": ".3ds .cci", "nds": ".nds", "gba": ".gba .zip",
+      "psp": ".iso .cso", "3ds": ".3ds .cci", "nds": ".nds", "snes": ".sfc .smc .zip", "gba": ".gba .zip",
       "quake": ".quake", "quake3": ".quake3", "doom3": ".d3", "halflife": ".game", "openjazz": ".game", "corsixth": ".game", "fallout1-ce": ".f1ce",
       "mohaa": ".mohaa", "jknight": ".jedi", "cgenius": ".cgenius", "theforceengine": ".tfe", "eduke32": ".eduke32", "raze": ".raze", "uqm": ".game",
       "easyrpg": ".easyrpg .zip", "sonicretro": ".son .scd", "lindbergh": ".game", "scummvm": ".scummvm .squashfs", "dos": ".pc .dos .zip",
