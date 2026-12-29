@@ -10,6 +10,7 @@ concurrency: release
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,7 +18,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y mame-tools p7zip-full
+      # chdman and 7z, for two of the tests. Those are skipped when this is slow or down.
+      - run: timeout 150 sudo sh -c 'apt-get update && apt-get install -y --no-install-recommends mame-tools p7zip-full' || echo "going on without them"
       - run: pip install pytest pygame pycdlib
       - run: bash -n install.sh && python -m pytest -q tests
       - name: Release a new version

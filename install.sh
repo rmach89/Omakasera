@@ -8,16 +8,19 @@
 #   curl -L https://github.com/rmach89/Omakasera/raw/refs/heads/main/install.sh | bash -s -- --uninstall
 #
 # The same file works on its own and from BUA or SBUA, and follows their rules: everything stays in /userdata,
-# there's no service, boot line or self-updater, running it again updates it and keeps the user's data, and it
-# adds one entry to Ports without touching anyone else's.
+# nothing keeps running and no overlay is saved, running it again updates it and keeps the user's data, and it adds
+# its own entries to Ports and F1 without touching anyone else's. Batocera rebuilds /usr at every boot, so a small
+# service puts the F1 entry's symlink back and exits. From BUA or SBUA, updating is left to their Updater.
 
 OWNER=rmach89
 REPO=Omakasera
 RELEASE="https://github.com/$OWNER/$REPO/releases/latest/download/omakasera.tar.gz"
+VERSION_URL="https://github.com/$OWNER/$REPO/releases/latest/download/version.txt"
 NEWEST="https://github.com/$OWNER/$REPO/archive/refs/heads/main.tar.gz"
 SYSTEM=/userdata/system
 APP=$SYSTEM/add-ons/omakasera
 PORTS=/userdata/roms/ports
+SERVICE=$SYSTEM/services/omakasera
 ENTRY=$PORTS/Omakasera.sh
 LOGO=$PORTS/images/omakasera-logo.png
 LIST=$PORTS/gamelist.xml
@@ -34,6 +37,14 @@ need() {
     done
 }
 
+# BUA and SBUA run installers with their own dialog as a function, and with bua_register when their Updater is there
+from_bua() { declare -F bua_register >/dev/null 2>&1 || declare -F dialog >/dev/null 2>&1; }
+
+register() {   # tells their Updater which version this is
+    declare -F bua_register >/dev/null 2>&1 || return 0
+    bua_register "v$1" "github_release" "$OWNER" "$REPO" "custom" "" "" "" "v$1"
+}
+
 reload_games() { curl -s -m 10 http://127.0.0.1:1234/reloadgames >/dev/null 2>&1; }
 
 list_edit() {   # edit the Ports game list through a temporary file
@@ -46,6 +57,7 @@ list_edit() {   # edit the Ports game list through a temporary file
 listed() { [ -f "$LIST" ] && xmlstarlet sel -t -v "/gameList/game[path='./Omakasera.sh']/path" "$LIST" 2>/dev/null | grep -q .; }
 
 close_app() {   # it finishes a change it's in the middle of first
+    [ -n "$OMAKASERA_UPDATING" ] && return 0    # the app itself is running this, and opens again after
     pkill -f "$APP/app.py" 2>/dev/null
     for _ in $(seq 600); do
         pgrep -f "$APP/app.py" >/dev/null || return 0
@@ -59,17 +71,28 @@ install() {
         x86_64|aarch64) ;;
         *) fail "Omakasera isn't available for $(uname -m)." ;;
     esac
-    need python3 tar curl xmlstarlet
+    if [ -n "$BUA_REGISTRATION_ONLY" ]; then    # their Updater only asks for the latest version
+        VERSION=$(curl -fsSL --retry 2 "$VERSION_URL" | tr -cd '0-9.')
+        [ -n "$VERSION" ] || exit 1
+        register "$VERSION"
+        return
+    fi
+    need python3 tar curl xmlstarlet batocera-services
     python3 -c "import sys, pygame; sys.exit(sys.version_info < (3, 11))" >/dev/null 2>&1 || fail "This Batocera version is too old: Python 3.11 with pygame is needed."
 
     TMP=$(mktemp -d) || fail "There's no room for temporary files."
     trap 'rm -rf "$TMP"' EXIT
-    echo "Downloading Omakasera..."
-    curl -fsSL --retry 2 -o "$TMP/omakasera.tar.gz" "$RELEASE" || curl -fsSL --retry 2 -o "$TMP/omakasera.tar.gz" "$NEWEST" \
-        || fail "The download didn't work. Check the internet connection."
-    mkdir "$TMP/new" && tar -xzf "$TMP/omakasera.tar.gz" -C "$TMP/new" || fail "The download is damaged. Try again."
-    FROM=$(echo "$TMP"/new/*/app)
-    for f in app.py core.py discs.py gameid.py textures.py wiiu.py run.sh Omakasera.sh.keys icon.png version.txt; do
+    HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-/}")" 2>/dev/null && pwd)
+    if [ -f "$HERE/app/core.py" ]; then
+        FROM=$HERE/app                          # started from an unpacked release or a copy of the project
+    else
+        echo "Downloading Omakasera..."
+        curl -fsSL --retry 2 -o "$TMP/omakasera.tar.gz" "$RELEASE" || curl -fsSL --retry 2 -o "$TMP/omakasera.tar.gz" "$NEWEST" \
+            || fail "The download didn't work. Check the internet connection."
+        mkdir "$TMP/new" && tar -xzf "$TMP/omakasera.tar.gz" -C "$TMP/new" || fail "The download is damaged. Try again."
+        FROM=$(echo "$TMP"/new/*/app)
+    fi
+    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
         [ -s "$FROM/$f" ] || fail "$f is missing from the download."
     done
     python3 - "$FROM" <<'CHECK' || fail "The download is damaged. Try again."
@@ -81,13 +104,18 @@ CHECK
 
     close_app
     # Program files only: the undo history in the same folder is kept
-    mkdir -p "$APP" "$PORTS/images" "$SYSTEM/logs" || fail "The folders couldn't be made."
+    mkdir -p "$APP" "$PORTS/images" "$SYSTEM/logs" "$SYSTEM/services" || fail "The folders couldn't be made."
     for f in "$FROM"/*; do
         [ -f "$f" ] || continue
         n=${f##*/}
         cp "$f" "$APP/$n.new" && mv "$APP/$n.new" "$APP/$n" || fail "$n couldn't be written. Is the drive full?"
     done
-    chmod a+x "$APP/run.sh"
+    if from_bua; then echo bua; else echo github; fi > "$APP/installed-from"    # who updates it
+    cp "$APP/service.sh" "$SERVICE" || fail "The service couldn't be written."
+    chmod a+x "$APP/run.sh" "$SERVICE"
+    batocera-services enable omakasera
+    batocera-services start omakasera
+    [ -L /usr/share/applications/omakasera.desktop ] || bash "$SERVICE" start
     python3 -c "import sys; sys.path.insert(0, '$APP'); import core; core.make_folders()" || fail "The folders for your files couldn't be made."
 
     printf '#!/bin/bash\n# Omakasera, https://github.com/%s/%s\nexec bash "%s/run.sh"\n' "$OWNER" "$REPO" "$APP" > "$TMP/entry" \
@@ -105,24 +133,27 @@ CHECK
     fi
     reload_games
 
-    # Tells BUA's Updater which version this is. Only defined when BUA runs this.
-    if declare -F bua_register >/dev/null 2>&1; then
-        bua_register "v$VERSION" "github_release" "$OWNER" "$REPO" "custom" "" "" "" "v$VERSION"
-    fi
-    echo "Omakasera $VERSION is installed. Open it from Ports."
+    register "$VERSION"
+    echo "Omakasera $VERSION is installed. Open it from Ports, or press F1 and look under Applications."
 }
 
 uninstall() {
     DOING=removed
     need xmlstarlet
     close_app
+    if [ -f "$SERVICE" ]; then
+        batocera-services stop omakasera
+        batocera-services disable omakasera
+        rm -f "$SERVICE"
+    fi
+    rm -f /usr/share/applications/omakasera.desktop
     [ -f "$LIST" ] && listed && list_edit -d "/gameList/game[path='./Omakasera.sh']"
     rm -f "$ENTRY" "$ENTRY.keys" "$LOGO" "$SYSTEM/logs/omakasera.log" "$SYSTEM/logs/omakasera.old"
     # program files only; the undo history may hold the user's older texture packs and playlists
     for f in "$APP"/*; do
         case "${f##*/}" in history|kept|packs.json|wiiu-seen.json) ;; *) rm -rf "$f" ;; esac
     done
-    rm -f "$APP/wiiu-seen.json"
+    rm -f "$APP/wiiu-seen.json"                 # settings.json only holds a skipped update, so it goes too
     [ -z "$(ls -A "$APP/history" "$APP/kept" 2>/dev/null | grep -v ':$' | grep .)" ] && rm -rf "$APP/history" "$APP/kept" "$APP/packs.json"
     if [ -d "$APP" ] && [ "$1" != --all ] && declare -F dialog >/dev/null 2>&1; then
         dialog --title Omakasera --yesno "Also delete Omakasera's undo history?\n\nWhat it set up keeps working either way." 9 60 && set -- --all

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Omakasera
+Comment=Leave the hard parts of Batocera to it
+Icon=/userdata/system/add-ons/omakasera/icon.png
+Exec=/bin/bash /userdata/system/add-ons/omakasera/run.sh
+Terminal=false
+Categories=Game;batocera.linux;

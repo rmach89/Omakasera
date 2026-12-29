@@ -18,6 +18,7 @@ import core  # noqa: E402
 import discs  # noqa: E402
 import gameid  # noqa: E402
 import textures  # noqa: E402
+import update  # noqa: E402
 import wiiu  # noqa: E402
 
 INK, CREAM, GOLD, MUTED = (255, 255, 255), (255, 240, 205), (255, 200, 70), (206, 216, 240)
@@ -49,6 +50,8 @@ class App:
         self.found, self.waiting, self.have, self.wiiu, self.past = [], [], [], None, []
         self.games = {}
         self.running, self.dirty = True, True
+        self.newer, self.again = None, False                   # a newer release; whether to open again after closing
+        threading.Thread(target=lambda: setattr(self, "newer", update.newer_version()), daemon=True).start()
         self.resize()
         self.job(self.load, None, "Looking at your games...")
 
@@ -152,6 +155,20 @@ class App:
 
     def show(self, title, note, make):
         self.pages.append({"title": title, "note": note, "make": make, "items": make(), "sel": 0, "top": 0})
+
+    def offer_update(self):
+        """When a newer release was found, ask as soon as nothing else is on screen."""
+        if not self.newer or self.busy or self.dialog or self.pages:
+            return
+        new, self.newer = self.newer, None
+
+        def done():
+            self.again, self.running = True, False
+
+        self.ask(f"Update {core.NAME}?", f"Version {new} is out. You have {update.version()}. The app closes and opens again when it's done. "
+                 "What you've set up and your undo history stay.",
+                 ("Update", lambda: self.job(update.install, done, "Updating...")), ("Later", None), ("Skip this one", lambda: update.skip(new)))
+        self.dirty = True
 
     # ------------------------------------------------------------- the home screen
     def cards(self):
@@ -708,6 +725,7 @@ def main():
             app.act(a)
         if app.result:
             app.finish_job()
+        app.offer_update()
         if app.toast and time.time() > app.toast_until:
             app.toast, app.dirty = None, True
         if app.dirty:
@@ -719,6 +737,8 @@ def main():
         app.draw()
         app.worker.join()
     pygame.quit()
+    if app.again:
+        os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
 
 
 if __name__ == "__main__":

@@ -39,3 +39,16 @@ def test_by_controller():
                 if not a.pages:
                     break
             a.pages.clear()
+
+
+def test_offers_the_update_once(monkeypatch):
+    pygame.init()
+    a = app.App(pygame.display.set_mode((640, 480)))
+    wait(a)
+    a.newer = "9.0.0"
+    a.offer_update(), a.draw()
+    assert [o[0] for o in a.dialog["options"]] == ["Update", "Later", "Skip this one"]
+    ran = []
+    monkeypatch.setattr(app.update, "install", lambda: ran.append(1))
+    a.act("ok"), wait(a)
+    assert ran and a.again and not a.running

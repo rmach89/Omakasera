@@ -18,7 +18,9 @@ On your Batocera machine, over SSH or in a terminal:
 curl -L https://github.com/rmach89/Omakasera/raw/refs/heads/main/install.sh | bash
 ```
 
-Then open **Omakasera** in **Ports**. Run the same line again to update. Hotkey + Start closes it.
+Then open **Omakasera** in **Ports**, or press **F1** and look under **Applications**. Hotkey + Start closes it.
+
+**Updates:** when it opens, it checks for a newer version and offers **Update**, **Later** or **Skip this one**. Running the install line again updates it too. A copy installed by BUA or SBUA doesn't ask; their Updater does that.
 
 It needs Batocera with Python 3.11 or newer and pygame. Batocera 44 is what it was written against.
 
@@ -78,9 +80,9 @@ Every change is written down before it's made. Undo puts them back one at a time
 - It adds playlists beside your games, and copies (never moves) saves to the new name.
 - In `batocera.conf`, only the texture options and a multi-disc game's own settings.
 - In Cemu's settings, one extra game folder.
-- One entry in Ports. No service, nothing at startup, nothing outside `/userdata`.
+- One entry in Ports and one under F1. Batocera rebuilds that part of the system at every boot, so a small service puts the F1 entry's symlink back and exits. Nothing keeps running, and no overlay is saved.
 
-It has no games, BIOS files or keys, and doesn't download any.
+It has no games, BIOS files or keys, and doesn't download any. The only thing it goes online for is its own updates.
 
 ## Uninstall
 
