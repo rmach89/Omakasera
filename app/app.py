@@ -24,6 +24,9 @@ import pads  # noqa: E402
 import patches  # noqa: E402
 import report  # noqa: E402
 import saves  # noqa: E402
+import carts  # noqa: E402
+import drive  # noqa: E402
+import tools  # noqa: E402
 import slot2  # noqa: E402
 import starters  # noqa: E402
 import textures  # noqa: E402
@@ -82,7 +85,8 @@ class App:
         self.toast, self.toast_until = None, 0
         self.found, self.waiting, self.have, self.wiiu, self.past, self.pads = [], [], [], None, [], []
         self.ports, self.packages, self.cias, self.slots = [], [], [], []
-        self.hacks, self.saves = [], []
+        self.hacks, self.saves, self.readers, self.drives, self.gbx = [], [], [], [], None
+        self.stop, self.can_stop = threading.Event(), False
         self.games = {}
         self.running, self.dirty = True, True
         self.newer, self.again = None, False                   # a newer release; whether to open again after closing
@@ -161,6 +165,7 @@ class App:
     # ------------------------------------------------------------- background work
     def load(self):
         core.make_folders()
+        carts.tidy()                                           # what a power cut left behind
         self.found = discs.scan()
         self.ports = starters.scan()
         self.games = textures.libraries()
@@ -173,6 +178,7 @@ class App:
         self.slots = slot2.scan() if slot2.available() else []
         self.packages = starters.packages()
         self.hacks, self.saves = patches.scan(), saves.scan()
+        self.readers, self.drives, self.gbx = carts.scan(), drive.drives(), carts.gbxcart()
         self.past = core.history()
         self.pads = pads.scan()
 
@@ -198,7 +204,7 @@ class App:
 
     def finish_job(self):
         error, done = self.result
-        self.result, self.busy = None, None
+        self.result, self.busy, self.can_stop = None, None, False
         self.fresh()
         if error:
             self.tell("That didn't work", error)
@@ -263,6 +269,7 @@ class App:
         todo = sum(p["state"] in ("new", "wrong", "helper") for p in self.pads)
         ports = len(self.ports) + sum(p["new"] for p in self.packages)
         hacks = sum(not p["made"] and not p["problem"] for p in self.hacks) + sum(s["state"] == "new" for s in self.saves)
+        hacks += sum(not g["have"] and not g["why"] for d in self.readers for g in d["games"])
         return [
             ("discs", "Multi-disc games", "Several discs become one game in your list. Saves and artwork come along.",
              (f"{ready} TO FIX", True) if ready else (f"{len(self.found)} TO CHECK", True) if self.found else ("ALL GOOD", False), self.open_discs),
@@ -274,7 +281,7 @@ class App:
              (f"{wii} TO SET UP", True) if wii else (f"{ready_too} READY", False) if ready_too else ("ADD SOME", False), self.open_wiiu),
             ("slot2", "GBA games in DS games", "Bring Pokemon from your GBA games to your DS games, like on the first Nintendo DS.",
              (f"{linked} IN", False) if linked else (f"{match} MATCH" + ("ES" if match > 1 else ""), False) if match else ("HAVE A LOOK", False), self.open_slot2),
-            ("hacks", "Hacks & saves", "Fan translations, ROM hacks, and saves from your other devices.",
+            ("hacks", "Your own games", "Copy your cartridges and discs. Also fan translations, ROM hacks and saves.",
              (f"{hacks} TO DO", True) if hacks else ("ADD SOME", False), self.open_hacks),
             ("pads", "Controllers", "Original controllers on raphnet adapters, and both Steam Controllers.",
              (f"{todo} TO SET UP", True) if todo else (f"{len(self.pads)} READY", False) if self.pads else ("PLUG ONE IN", False), self.open_pads),
@@ -468,12 +475,12 @@ class App:
         self.pages.pop()
         self.do(lambda: slot2.link(g["ds"], gba) or (f"{core.nice(gba.name)} is in" if gba else "The slot is empty"), "One moment...")
 
-    # ------------------------------------------------------------- hacks, translations and saves
+    # ------------------------------------------------------------- cartridges, discs, hacks, translations and saves
     def open_hacks(self):
-        self.show("Hacks & saves", "Patches make a new game. The one you have isn't changed.", self.hack_items)
+        self.show("Your own games", "From cartridges, discs, patches and other devices", self.hack_items)
 
     def hack_items(self):
-        items = []
+        items = self.reader_items()
         for p in self.hacks:
             line = p["problem"] or (f"Made: {Path(p['made']).stem}" if p["made"] else f"For {core.nice(p['game'][1].name)}" if p["game"] else "Choose which game it's for")
             items.append({"label": p["name"], "line": line, "tag": "PATCH", "tick": bool(p["made"]), "warn": bool(p["problem"]), "new": not p["made"] and not p["problem"],
@@ -482,11 +489,137 @@ class App:
             line = s["why"] or (f"For {core.nice(s['game'][1].name)}" if s["game"] else "Choose which game it's for")
             items.append({"label": s["name"], "line": line, "tag": "SAVE", "tick": s["state"] == "in", "warn": s["state"] == "bad", "new": s["state"] == "new",
                           **({"act": lambda s=s: self.pick_save(s)} if s["state"] == "new" else {})})
-        items.append({"label": "Where do they go?", "line": "Folders and which kinds", "help": True, "act": lambda: self.tell(
+        items.append({"label": "Where do patches and saves go?", "line": "Folders and which kinds", "help": True, "act": lambda: self.tell(
             "Where patches and saves go", f"Copy them to updates_dlc on {SHARE}:|patches: .ips, .bps, .ups, .xdelta or .ppf, zipped is fine|saves: .sav or .srm, for GB, GBA, NES, SNES and DS, "
             "and PS1 memory cards|Name a save like its game and it's found by itself.")})
-        items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
+        items.append({"label": "Look again", "line": "After copying something in, or changing the cartridge", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         return items
+
+    def reader_items(self):
+        items = []
+        for d in self.readers:
+            new = sum(not g["have"] and not g["why"] for g in d["games"])
+            line = d["note"] or (f"{new} new of {len(d['games'])} game{'s' if len(d['games']) > 1 else ''}" if d["games"] else "No game in it. Plug it in again with a cartridge in")
+            items.append({"label": f"Cartridges on your {d['reader']}", "line": line, "tag": "CARTRIDGE", "new": bool(new), "warn": bool(d["note"]),
+                          "act": lambda where=d["where"]: self.open_reader(where)})
+        if self.gbx:
+            items.append({"label": "Read a cartridge", "line": "With the GBxCart RW that's plugged in", "tag": "CARTRIDGE", "act": self.ask_gbx})
+        for name in self.drives:
+            items.append({"label": "Copy a disc", "line": "PS1, PS2, Saturn, Mega CD, PC Engine CD and more", "tag": "DISC", "act": lambda name=name: self.open_disc(name)})
+        if not items:
+            items.append({"label": "Copy a cartridge or a disc", "line": "Which readers and drives work", "help": True, "act": lambda: self.tell(
+                "Copy your own games", "Plug one of these in, then choose Look again:|A CD or DVD drive|An OSCR's SD card, a Joey Jr, a Retrode2 or a GBxCart RW|"
+                "The game goes to its system's folder in roms.")})
+        return items
+
+    def slowly(self, fn, done, busy):
+        """A job that takes a while and that Back can stop. fn gets a way to say how far it is, and the stop sign."""
+        def say(text):
+            if not self.stop.is_set():
+                self.busy, self.dirty = text, True
+
+        def work():
+            try:
+                fn(say, self.stop)
+            finally:
+                say("Looking...")
+                self.found = discs.scan()
+                self.rescan()
+        self.stop.clear()
+        self.job(work, done, busy)
+        self.can_stop = True
+
+    def name_it(self, text, then):
+        def go(new):
+            new = tools.clean(new)
+            if new:
+                then(new.title().replace("'S", "'s") if new.islower() else new)
+            else:
+                self.say("It needs a name")
+        self.writer = {"title": "Name the game", "ask": "For a game on several discs, end with: disc 1", "text": text, "key": (0, 0), "done": go}
+
+    def open_reader(self, where):
+        def items():
+            games = next((d["games"] for d in self.readers if d["where"] == where), [])
+            titles, new = core.system_titles(), [g for g in games if not g["have"] and not g["why"]]
+            out = []
+            if len(new) > 1:
+                out.append({"label": f"Copy all {len(new)} new games", "line": "With their saves, where you have none yet", "go": True, "act": lambda: self.ask_all(new)})
+            for g in games:
+                line = g["why"] or (f"In your list as {core.nice(Path(g['have']).name)}" if g["have"] else core.size_text(g["size"]) + (", with a save" if g["save"] else ""))
+                out.append({"label": g["name"], "line": line, "tag": titles.get(g["system"], g["system"]), "tick": bool(g["have"]), "warn": bool(g["why"]),
+                            "new": not g["have"] and not g["why"], **({} if g["why"] else {"act": lambda g=g: self.ask_cart(g, g["name"])})})
+            return out or [{"label": "No game in the reader", "line": "Put a cartridge in, plug the reader in again, then look again.", "tick": None}]
+        note = next((d["note"] for d in self.readers if d["where"] == where), "")
+        self.show("Your cartridges", note or "The cartridge is only read, never written to.", items)
+
+    def ask_cart(self, g, name):
+        names = core.system_titles()
+        self.ask("Copy this game?", f"{name}|For {names.get(g['system'], g['system'])}, {core.size_text(g['size'])}" + (", with its save." if g["save"] else "."),
+                 ("Copy it", lambda: self.copy_cart(g, name)), ("Change the name", lambda: self.name_it(name, lambda new: self.ask_cart(g, new))), ("Cancel", None))
+
+    def copy_cart(self, g, name):
+        got = {}
+
+        def done():
+            text = {True: "The game's own checksum is right.", False: "Careful: the game's checksum isn't right. If it doesn't work, clean the cartridge's contacts and copy it again. "
+                    "Some later prints and homemade cartridges never add up.", None: "Start it to check that it works."}[got["right"]]
+            text += {"placed": "|Its save came along.", "same": "|You already have its save.", "other": "|Its save is a kind Omakasera can't use yet, so that stays on the reader."}.get(got["save"], "")
+            if got["save"] == "there":
+                self.ask(f"{core.nice(name)} is ready", f"{text}|You already have a save for it. Use the cartridge's instead? Undo brings yours back.",
+                         ("Keep mine", None), ("Use the cartridge's", lambda: self.do(lambda: carts.swap_save(g, got["game"]), "One moment...")))
+            else:
+                self.tell(f"{core.nice(name)} is ready", text)
+        self.slowly(lambda say, stop: got.update(carts.bring(g, name, say, stop)), done, "Reading the game...")
+
+    def ask_all(self, new):
+        got = {}
+
+        def done():
+            n, bad = got["all"]
+            text = f"{n} of {len(new)} games are in your list now."
+            self.tell("Copied", text + (f"|These don't add up. Clean their contacts and read them again: {', '.join(bad[:6])}{' and more' if len(bad) > 6 else ''}" if bad else ""))
+        self.ask("Copy them all?", f"{len(new)} games, {core.size_text(sum(g['size'] for g in new))}. Saves you already have here stay as they are.",
+                 ("Copy them", lambda: self.slowly(lambda say, stop: got.update(all=carts.bring_all(new, say, stop)), done, "Reading the games...")), ("Cancel", None))
+
+    def ask_gbx(self):
+        def go(advance):
+            got = {}
+            self.slowly(lambda say, stop: got.update(game=carts.flashgbx(advance, self.gbx, say, stop)), lambda: self.ask_cart(got["game"], got["game"]["name"]), "Reading the game...")
+        self.ask("Which kind of cartridge?", "Put it in the reader first. It's only read, never written to.",
+                 ("Game Boy", lambda: go(False)), ("Game Boy Advance", lambda: go(True)), ("Cancel", None))
+
+    def open_disc(self, name):
+        got = {}
+
+        def done():
+            disc = got["disc"]
+            if disc["no"]:
+                self.tell("This disc can't be copied", disc["no"])
+            else:
+                self.which_disc(disc)
+        self.job(lambda: got.update(disc=drive.look(name)), done, "Looking at the disc...")
+
+    def which_disc(self, disc):
+        def of(system):
+            if disc["name"]:
+                self.ask_disc(disc, system, disc["name"])
+            else:
+                self.name_it("", lambda new: self.ask_disc(disc, system, new))
+        if disc["system"]:
+            of(disc["system"])
+        else:
+            items = [{"label": n, "line": "", "act": lambda s=s: (self.pages.pop(), of(s))} for s, n in drive.systems()]
+            self.show("Which system is it from?", "Omakasera can't tell from the disc", lambda: items)
+
+    def ask_disc(self, disc, system, name):
+        got = {}
+
+        def done():
+            self.tell(f"{core.nice(name)} is ready", "|".join(got["notes"] or ["Start it to check that it works."]))
+        self.ask("Copy this disc?", f"{name}|{drive.SYSTEMS[system]}{', ' + disc['code'] if disc['code'] else ''}|It can take half an hour. Back stops it.",
+                 ("Copy it", lambda: self.slowly(lambda say, stop: got.update(drive.bring(disc, system, name, say, stop)), done, "Reading the disc...")),
+                 ("Change the name", lambda: self.name_it(name, lambda new: self.ask_disc(disc, system, new))), ("Cancel", None))
 
     def pick_patch(self, p):
         if p["game"]:
@@ -506,7 +639,7 @@ class App:
         def progress(text):
             self.busy, self.dirty = text, True
         self.ask("Make the patched game?", f"{patches.title(p, game)}|{sure}|{core.nice(game.name)} stays as it is.",
-                 ("Make it", lambda: (self.back_to("Hacks & saves"), self.do(lambda: f"{patches.make(p, system, game, progress)} is ready", "Patching..."))), ("Cancel", None))
+                 ("Make it", lambda: (self.back_to("Your own games"), self.do(lambda: f"{patches.make(p, system, game, progress)} is ready", "Patching..."))), ("Cancel", None))
 
     def pick_save(self, s):
         if s["game"]:
@@ -519,7 +652,7 @@ class App:
         place = saves.place(system, game)
         there = place and place.exists()
         self.ask("Use this save?", f"For {core.nice(game.name)}. " + ("The save it has now is put aside, and Undo brings it back." if there else "It has no save yet."),
-                 ("Use it", lambda: (self.back_to("Hacks & saves"), self.do(lambda: saves.bring(s, system, game), "One moment..."))), ("Cancel", None), sel=1 if there else 0)
+                 ("Use it", lambda: (self.back_to("Your own games"), self.do(lambda: saves.bring(s, system, game), "One moment..."))), ("Cancel", None), sel=1 if there else 0)
 
     def back_to(self, title):
         while self.pages and self.pages[-1]["title"] != title:
@@ -818,6 +951,9 @@ class App:
     # ------------------------------------------------------------- input
     def act(self, a):
         self.dirty = True
+        if self.busy and self.can_stop and a == "back" and not self.stop.is_set():
+            self.stop.set()
+            self.busy = "Stopping..."
         if self.busy or not a:
             return
         if self.dialog:
@@ -1076,7 +1212,8 @@ class App:
         self.screen.blit(self.glass, self.screen_box)
         self.marquee()
         if self.busy:
-            pass
+            if self.can_stop and not self.stop.is_set():
+                self.hints([("s", "Esc", "STOP", "back")])
         elif self.dialog or self.pages or self.writer:
             self.hints([("e", "Enter", "PRESS" if self.writer else "SELECT", "ok"), ("s", "Esc", "BACK", "back")])
         else:
@@ -1366,6 +1503,8 @@ def main():
             app.draw()
         clock.tick(30)
     if app.worker and app.worker.is_alive():                   # closed from outside: let a change finish first
+        if app.can_stop:
+            app.stop.set()
         app.busy, app.dialog = "Finishing...", None
         app.draw()
         app.worker.join()

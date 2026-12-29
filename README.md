@@ -6,6 +6,8 @@
 
 Some things in Batocera take a wiki page, a text editor and a lot of renaming. Omakasera does them from the couch with a controller, shows you what it's about to do, and can undo it.
 
+**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, add HD texture packs, updates and DLC, set up PC games and ports, play fan translations, bring saves over, and set up original controllers.
+
 ![The home screen](images/home.png)
 
 > **New, and not confirmed on real machines yet.** It passes its automatic tests. Back up anything you can't lose, and please say how it went, also when it worked: in the app, open **Help**, then **Send to the developer**. No GitHub account needed.
@@ -98,6 +100,39 @@ Choose the DS game, then the GBA game. After that, start the DS game from the me
 
 Tested with the real melonDS 1.1, the version in Batocera 43 and 44, and a small test program that reads the cartridge and its save. Nobody has tried it with a commercial game yet.
 
+### Your own cartridges and discs
+
+| | The usual way | With Omakasera |
+|---|---|---|
+| **Cartridges** | Read them on a PC, sort the files, rename them, copy them over, find where the save goes | Plug the reader in, press **Copy it** |
+| **Discs** | Find a dumping program and its settings for your drive, convert, rename, copy | Put the disc in, press **Copy it** |
+
+![Your own games](images/hacks.png)
+
+Each game goes to its own system's folder: a PS1 disc to `roms/psx`, a Game Boy cartridge to `roms/gb`, and so on. Saves go to Batocera's `/userdata/saves`. Everything for this comes with Omakasera, so it works offline.
+
+**Cartridge readers**
+
+| Reader | What it needs |
+|---|---|
+| OSCR (Open Source Cartridge Reader) | Its SD card. Read the cartridges on the OSCR first; Omakasera sorts them for more than 25 systems, also all at once |
+| Joey Jr, Retrode2 | Only plugging in |
+| GBxCart RW | Only plugging in. [FlashGBX](https://github.com/Lesserkuma/FlashGBX) by Lesserkuma reads it, and comes with Omakasera |
+
+- Cartridges are only read, never written to.
+- Saves come along for GB, GBC, GBA, NES and SNES. If you already have a save for the game, yours stays unless you choose the cartridge's.
+- For GB, GBC, GBA and most SNES games it checks the game's own checksum, so you know when the contacts need cleaning.
+
+**Discs, with a CD or DVD drive**
+
+- PS1, PS2, Saturn, Mega CD, PC Engine CD, Neo Geo CD, 3DO, PC-FX, CD-i, Amiga CD32 and CDTV, FM Towns. It recognizes most of them by itself.
+- CDs are read by [redumper](https://github.com/superg/redumper) by superg, which comes with Omakasera. That needs a 64-bit PC or ARM board, and 3 GB of free space while it works. CDs become one `.chd` file, and PS2 DVDs an `.iso`.
+- European PS1 games with LibCrypt get the `.sbi` file their emulator needs, read from your disc. The drive has to be able to read subchannels.
+- Nothing is decrypted. Dreamcast, GameCube, Wii, Wii U, Xbox and PS3 discs are turned down: they're encrypted, or a PC drive can't read them.
+- Some drives can't read CDs this way. redumper has a [list of good ones](https://github.com/superg/redumper#drive-support).
+
+Tested with made-up cartridges and discs, and with the real redumper, chdman and FlashGBX programs. Nobody has tried it with a real reader or drive yet, so a report from the app (under **Help**) helps, also when it works.
+
 ### Hacks, translations and saves
 
 | | The usual way | With Omakasera |
@@ -109,8 +144,6 @@ Tested with the real melonDS 1.1, the version in Batocera 43 and 44, and a small
 updates_dlc/patches
 updates_dlc/saves
 ```
-
-![Hacks and saves](images/hacks.png)
 
 - **Patches:** `.ips`, `.ebp`, `.bps`, `.ups`, `.xdelta` and `.ppf`, also zipped. The patched game is a new one next to yours, which isn't changed. For `.bps` and `.ups`, the right cartridge game is found by itself.
 - PS1 and other CD games can be `.chd` or `.cue`. For PS2, PSP, GameCube and Wii, the game has to be an `.iso`.
@@ -172,13 +205,13 @@ Every change is written down before it's made. Undo puts them back one at a time
 - In `batocera.conf`, only the texture options and the settings of games you set up here.
 - While a DS game with a GBA cartridge runs, `/usr/bin/melonDS` is a small helper, and melonDS is put back afterwards. A symlink in `system/scripts` does that, and it's only there while a game has a cartridge.
 - In the N64 emulator's settings, whether HD textures are on.
-- Patched copies of games, and saves you bring over.
+- Patched copies of games, games you copy from your cartridges and discs, and saves you bring over.
 - Launch files, and folders and files that were moved or renamed for a PC game or port.
 - In Cemu's settings, one extra game folder.
 - In EmulationStation's own list of controllers, the profile of a controller you set up here.
 - One entry in Ports and one under F1. Batocera rebuilds that part of the system at every boot, so a small service puts the F1 entry's symlink back and exits. Nothing keeps running, and no overlay is saved.
 
-It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates, and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
+It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
 
 ## Uninstall
 
@@ -192,6 +225,6 @@ What it set up keeps working. The undo history is kept unless you add `--all` at
 
 `python3 -m pytest tests` runs the tests (they need `pygame` and `pycdlib`; `chdman` and `7z` for two of them). `BATOCERA_SOURCE=` a copy of batocera.linux checks controllers against Batocera's own list, and `OMK_WORKER=` the relay's `worker.js` checks reports. Raising the number in `app/version.txt` on `main` makes a release.
 
-Unofficial, and not affiliated with the Batocera team. GPL-2.0-or-later; the fonts have [their own license](app/font-licenses.txt).
+Unofficial, and not affiliated with the Batocera team. GPL-2.0-or-later; the fonts have [their own license](app/font-licenses.txt), and so do [the programs by others that come with it](app/helpers-licenses.txt), FlashGBX and redumper (GPL-3.0).
 
-**With thanks to** the [SDL controller database](https://github.com/mdqinc/SDL_GameControllerDB) (zlib license) for most adapters' buttons, raphnet's published firmware for the N64 and GameCube ones, and Linux's `hid-steam` driver and SDL for how the 2026 Steam Controller talks. Not affiliated with raphnet technologies or Valve. Please don't send questions about this app to raphnet.
+**With thanks to** Lesserkuma for FlashGBX, superg for redumper, the [SDL controller database](https://github.com/mdqinc/SDL_GameControllerDB) (zlib license) for most adapters' buttons, raphnet's published firmware for the N64 and GameCube ones, and Linux's `hid-steam` driver and SDL for how the 2026 Steam Controller talks. Not affiliated with raphnet technologies or Valve. Please don't send questions about this app to raphnet.

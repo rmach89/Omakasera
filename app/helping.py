@@ -42,14 +42,26 @@ TOPICS = (
         "Start the DS game from the menu as usual. For Pokemon, choose the migrate line in its own menu.",
         "To use another GBA game, change the cartridge here first.",
         "Tip: melonDS needs bios7.bin, bios9.bin and firmware.bin in the bios folder. Your GBA save is only read.")),
+    ("Copy your own cartridges", "OSCR, Joey Jr, Retrode2, GBxCart RW", (
+        "Put the cartridge in and plug the reader in. For an OSCR, read the cartridge first, then plug in its SD card.",
+        "Choose Your own games, then the reader. If it isn't there, choose Look again.",
+        "Choose the game, then Copy it. Its save comes along when Omakasera knows that kind.",
+        "Unplug a Joey Jr or Retrode2 before you change the cartridge.",
+        "Tip: most problems are dirty contacts. Clean them with a cotton swab and a little alcohol.")),
+    ("Copy your own discs", "With a CD or DVD drive", (
+        "Put the disc in, and wait until the drive is quiet.",
+        "Choose Your own games, then Copy a disc.",
+        "Check the system and the name, then choose Copy it.",
+        "For more discs of one game, end the names with disc 1 and disc 2, then choose Multi-disc games.",
+        "Tip: Dreamcast, GameCube, Wii, Xbox and PS3 discs don't work. A PC drive can't read them, or they're encrypted.")),
     ("Play a fan translation or ROM hack", "From a patch file", (
         "Copy the patch, still zipped, to updates_dlc/patches on the network share.",
-        "Choose Hacks & saves, then the patch, then the game it's for.",
+        "Choose Your own games, then the patch, then the game it's for.",
         "Choose Make it. The patched game appears in your list as a game of its own.",
         "Tip: the patch's page says which version of the game it needs. Your own game is never changed.")),
     ("Use a save from another device", "GB, GBA, NES, SNES, DS and PS1", (
         "Copy the .sav or .srm file to updates_dlc/saves on the network share.",
-        "Choose Hacks & saves, then the save.",
+        "Choose Your own games, then the save.",
         "Check the game, then choose Use it.",
         "Tip: save states don't work in another emulator. Save inside the game first.")),
     ("Set up an old controller", "On a raphnet adapter", (

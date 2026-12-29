@@ -23,6 +23,8 @@ PROBLEMS = (
     ("PC games and ports", "A game isn't found, or doesn't start"),
     ("HD texture packs", "A pack isn't recognized, or doesn't show"),
     ("Updates and DLC", "Wii U or 3DS"),
+    ("Copying a cartridge", "Say which reader, and which game"),
+    ("Copying a disc", "Say which drive, and which game"),
     ("A patch or a save", "It isn't recognized, or the game doesn't work"),
     ("GBA games in DS games", "The DS game doesn't see the cartridge"),
     ("A raphnet adapter", "A button is wrong, or it isn't seen"),
