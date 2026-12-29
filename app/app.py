@@ -26,6 +26,7 @@ import report  # noqa: E402
 import saves  # noqa: E402
 import carts  # noqa: E402
 import drive  # noqa: E402
+import playdisc  # noqa: E402
 import tools  # noqa: E402
 import slot2  # noqa: E402
 import starters  # noqa: E402
@@ -85,7 +86,7 @@ class App:
         self.toast, self.toast_until = None, 0
         self.found, self.waiting, self.have, self.wiiu, self.past, self.pads = [], [], [], None, [], []
         self.ports, self.packages, self.cias, self.slots = [], [], [], []
-        self.hacks, self.saves, self.readers, self.drives, self.gbx = [], [], [], [], None
+        self.hacks, self.saves, self.readers, self.drives, self.gbx, self.direct = [], [], [], [], None, []
         self.stop, self.can_stop = threading.Event(), False
         self.games = {}
         self.running, self.dirty = True, True
@@ -179,6 +180,7 @@ class App:
         self.packages = starters.packages()
         self.hacks, self.saves = patches.scan(), saves.scan()
         self.readers, self.drives, self.gbx = carts.scan(), drive.drives(), carts.gbxcart()
+        self.direct = playdisc.scan()
         self.past = core.history()
         self.pads = pads.scan()
 
@@ -506,6 +508,11 @@ class App:
             items.append({"label": "Read a cartridge", "line": "With the GBxCart RW that's plugged in", "tag": "CARTRIDGE", "act": self.ask_gbx})
         for name in self.drives:
             items.append({"label": "Copy a disc", "line": "PS1, PS2, Saturn, Mega CD, PC Engine CD and more", "tag": "DISC", "act": lambda name=name: self.open_disc(name)})
+        for s, on in self.direct:
+            if on or self.drives:
+                short = playdisc.SHORT[s]
+                items.append({"label": f"Play {short} discs from the drive", "line": f"{playdisc.NAME} is in your {short} games" if on else f"Adds {playdisc.NAME} to your {short} games. Nothing is copied",
+                              "tag": "DISC", "tick": on, "act": lambda s=s, on=on: self.do(lambda: playdisc.switch(s, not on), "One moment...")})
         if not items:
             items.append({"label": "Copy a cartridge or a disc", "line": "Which readers and drives work", "help": True, "act": lambda: self.tell(
                 "Copy your own games", "Plug one of these in, then choose Look again:|A CD or DVD drive|An OSCR's SD card, a Joey Jr, a Retrode2 or a GBxCart RW|"

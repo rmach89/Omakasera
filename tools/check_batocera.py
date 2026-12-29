@@ -8,7 +8,7 @@ from pathlib import Path
 CODE = {"pcsx2_texture_replacements": "PS2 texture option", "hires_textures": "GameCube and Wii texture option", "GamePaths": "Cemu's folder list",
         "-controller": "N64 layout option", "mupen64plus_LoadHiResTextures": "N64 texture option", "mesen_hdpacks": "NES texture option",
         "azahar_custom_textures": "3DS texture option", "duckstation_custom_textures": "PS1 texture option", "SaveFilePath": "melonDS's save folder",
-        "/usr/bin/azahar": "Azahar", "/userdata/system/configs/ppsspp/PSP": "PPSSPP's folder", "/usr/bin/melonDS": "melonDS", "gameStart": "scripts around games", "chdman": "chdman", "'Textures'|\"Textures\"": "PCSX2's texture folder"}
+        "/usr/bin/azahar": "Azahar", "/userdata/system/configs/ppsspp/PSP": "PPSSPP's folder", "/usr/bin/melonDS": "melonDS", "/usr/bin/duckstation-qt": "DuckStation", "/usr/pcsx2/bin/pcsx2-qt": "PCSX2", "gameStart": "scripts around games", "chdman": "chdman", "'Textures'|\"Textures\"": "PCSX2's texture folder"}
 
 
 def main(root):

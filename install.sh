@@ -92,7 +92,7 @@ install() {
         mkdir "$TMP/new" && tar -xzf "$TMP/omakasera.tar.gz" -C "$TMP/new" || fail "The download is damaged. Try again."
         FROM=$(echo "$TMP"/new/*/app)
     fi
-    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py starters.py slot2.py threeds.py patches.py saves.py carts.py drive.py tools.py doctor.py hook.sh helpers-licenses.txt raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
+    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py starters.py slot2.py threeds.py patches.py saves.py carts.py drive.py playdisc.py tools.py doctor.py hook.sh helpers-licenses.txt raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
         [ -s "$FROM/$f" ] || fail "$f is missing from the download."
     done
     python3 - "$FROM" <<'CHECK' || fail "The download is damaged. Try again."
@@ -148,6 +148,10 @@ uninstall() {
         rm -f "$SERVICE"
     fi
     rm -f /usr/share/applications/omakasera.desktop "$SYSTEM/scripts/omakasera"
+    for f in /usr/bin/duckstation-qt /usr/bin/duckstation-nogui /usr/pcsx2/bin/pcsx2-qt; do    # only if a disc game was cut off
+        [ -f "$f.batocera" ] && mv -f "$f.batocera" "$f"
+    done
+    rm -f "/userdata/roms/psx/Play current disc.iso" "/userdata/roms/ps2/Play current disc.iso"    # it can't work without the app
     [ -f /usr/bin/melonDS.batocera ] && mv -f /usr/bin/melonDS.batocera /usr/bin/melonDS    # only if a DS game was cut off
     [ -f "$LIST" ] && listed && list_edit -d "/gameList/game[path='./Omakasera.sh']"
     rm -f "$ENTRY" "$ENTRY.keys" "$LOGO" "$SYSTEM/logs/omakasera.log" "$SYSTEM/logs/omakasera.old"

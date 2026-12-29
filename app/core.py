@@ -168,7 +168,7 @@ def walk(folder, depth=4):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d.lower() not in skip)
         if len(Path(root).parts) - base >= depth:
             dirs[:] = []
-        yield Path(root), sorted(f for f in files if not f.startswith("."))
+        yield Path(root), sorted(f for f in files if not f.startswith(".") and f != "Play current disc.iso")
 
 
 # ---------------------------------------------------------------- the game menu

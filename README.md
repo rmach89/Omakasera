@@ -6,7 +6,7 @@
 
 Some things in Batocera take a wiki page, a text editor and a lot of renaming. Omakasera does them from the couch with a controller, shows you what it's about to do, and can undo it.
 
-**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, add HD texture packs, updates and DLC, set up PC games and ports, play fan translations, bring saves over, and set up original controllers.
+**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, add HD texture packs, updates and DLC, play PS1 and PS2 discs from the drive, set up PC games and ports, play fan translations, bring saves over, and set up original controllers.
 
 ![The home screen](images/home.png)
 
@@ -133,9 +133,21 @@ Each game goes to its own system's folder: a PS1 disc to `roms/psx`, a Game Boy 
 - CDs are read by [redumper](https://github.com/superg/redumper) by superg, which comes with Omakasera. That needs a 64-bit PC or ARM board, and 3 GB of free space while it works. CDs become one `.chd` file, and PS2 DVDs an `.iso`.
 - European PS1 games with LibCrypt get the `.sbi` file their emulator needs, read from your disc. The drive has to be able to read subchannels.
 - Nothing is decrypted. Dreamcast, GameCube, Wii, Wii U, Xbox and PS3 discs are turned down: they're encrypted, or a PC drive can't read them.
-- Some drives can't read CDs this way. redumper has a [list of good ones](https://github.com/superg/redumper#drive-support).
+- Any ordinary drive will do, and Omakasera never changes a drive's firmware. Some drives can't read CDs this way. redumper has a [list of good ones](https://github.com/superg/redumper#drive-support).
 
 Tested with made-up cartridges and discs, and with the real redumper, chdman and FlashGBX programs. Nobody has tried it with a real reader or drive yet, so a report from the app (under **Help**) helps, also when it works.
+
+### Play a PS1 or PS2 disc without copying it
+
+Put a tick at **Play PS1 discs from the drive** or **Play PS2 discs from the drive**, under **Your own games**. A game called **Play current disc** then appears in your PS1 or PS2 list. It plays whatever disc is in the drive, and nothing is copied.
+
+- PS1 discs run in DuckStation and PS2 discs in PCSX2, with their usual saves and the same BIOS files as your other games.
+- RetroAchievements need nothing extra: Batocera passes your login to DuckStation and PCSX2. That goes for discs you copied as well. Not tested with a real account yet.
+- PS2 needs a 64-bit PC. Batocera's older DuckStation, on machines without OpenGL ES 3, can't use a drive, so the tick isn't there.
+- With no disc, or the wrong kind, it goes back to the menu and says so.
+- While such a game runs, a small helper stands in for the emulator to give it the drive. It's gone when the game ends.
+
+Tested with stand-ins for the emulators, and by reading their source. Nobody has tried it with a real drive yet.
 
 ### Hacks, translations and saves
 
@@ -208,6 +220,7 @@ Every change is written down before it's made. Undo puts them back one at a time
 - It adds playlists beside your games, and copies (never moves) saves to the new name.
 - In `batocera.conf`, only the texture options and the settings of games you set up here.
 - While a DS game with a GBA cartridge runs, `/usr/bin/melonDS` is a small helper, and melonDS is put back afterwards. A symlink in `system/scripts` does that, and it's only there while a game has a cartridge.
+- While a PS1 or PS2 game runs from a disc, the same goes for DuckStation or PCSX2. The tick adds one file and one name to that system's list.
 - In the N64 emulator's settings, whether HD textures are on.
 - Patched copies of games, games you copy from your cartridges and discs, and saves you bring over.
 - Launch files, and folders and files that were moved or renamed for a PC game or port.

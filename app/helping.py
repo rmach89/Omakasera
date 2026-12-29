@@ -54,6 +54,11 @@ TOPICS = (
         "Check the system and the name, then choose Copy it.",
         "For more discs of one game, end the names with disc 1 and disc 2, then choose Multi-disc games.",
         "Tip: Dreamcast, GameCube, Wii, Xbox and PS3 discs don't work. A PC drive can't read them, or they're encrypted.")),
+    ("Play a disc without copying it", "PS1 and PS2", (
+        "Choose Your own games, and put a tick at Play PS1 discs from the drive, or PS2.",
+        "Put the disc in the drive.",
+        "Choose Play current disc in your PS1 or PS2 games.",
+        "Tip: leave the disc in while you play. Copying it loads faster, and gives it artwork and its own place in the list.")),
     ("Play a fan translation or ROM hack", "From a patch file", (
         "Copy the patch, still zipped, to updates_dlc/patches on the network share.",
         "Choose Your own games, then the patch, then the game it's for.",

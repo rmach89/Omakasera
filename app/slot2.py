@@ -128,9 +128,12 @@ def bring_save(this, ds):
         this.write(new, data)
 
 
+OTHERS = []                     # other parts of the app that need the same hook
+
+
 def connect():
-    """Batocera calls every program in system/scripts before and after a game. Ours is there only while a game is linked."""
-    if links():
+    """Batocera calls every program in system/scripts before and after a game. Ours is there only while something needs it."""
+    if links() or any(f() for f in OTHERS):
         HOOK.parent.mkdir(parents=True, exist_ok=True)
         hook = Path(__file__).with_name("hook.sh")
         with contextlib.suppress(OSError):
@@ -238,7 +241,8 @@ if __name__ == "__main__":                                     # hook gameStart 
             start(rom, emulator) if event == "gameStart" else stop()
         elif sys.argv[1:2] == ["connect"]:
             stop()
-            connect()
+            import playdisc                                    # it may need the hook too
+            playdisc.slot2.connect()
     except Exception as e:                                     # a DS game must start whatever happens here
         core.log(f"slot 2: {e!r}")
         with contextlib.suppress(OSError):
