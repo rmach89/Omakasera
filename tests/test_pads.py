@@ -79,9 +79,37 @@ def test_adapter_for_two_kinds(plug):
     assert p["family"] == "GC and N64"
     pads.set_up(p, "GC", "pagedown")
     pad = mine()["raphnet technologies GC/N64 to USB v3.6"]
-    assert (pad["b"][1], pad["y"][1], pad["a"][1], pad["x"][1], pad["pagedown"][1], pad["hotkey"][1]) == (0, 1, 7, 8, 2, 2)
+    # A, B, X, Y, Z in raphnet's firmware. Batocera's Dolphin settings go by the letters
+    assert [pad[n][1] for n in ("a", "b", "x", "y", "pagedown", "hotkey")] == [0, 1, 7, 8, 2, 2]
     assert pad["joystick2left"] == ("axis", 3, -1) and pad["joystick2up"] == ("axis", 4, -1)
     assert "hotkey" not in {i[0] for i in pads.profile(p["device"], "GC", "none")}
+
+
+@pytest.mark.parametrize("product", [0x32, 0x60, 0x62, 0x63, 0x65])
+def test_gamecube_letters(plug, product):
+    text = BOTH.replace("Product=0060", f"Product={product:04x}")
+    (p,) = plug(text)
+    pads.set_up(p, "GC", "pagedown")
+    good = pads.MINE.read_text()
+    assert [mine()[p["device"]["name"]][n][1] for n in ("a", "b", "x", "y")] == [0, 1, 7, 8]
+    assert plug(text)[0]["state"] == "ours"
+    # what 2.7.2 and older wrote is offered as a fix, and a player's own profile isn't
+    old = good
+    for name, was, now in (("a", 0, 7), ("b", 1, 0), ("x", 7, 8), ("y", 8, 1)):
+        assert f'name="{name}" type="button" id="{was}"' in good
+        old = old.replace(f'name="{name}" type="button" id="{was}"', f'name="{name}" type="button" id="{now}"')
+    put(pads.MINE, old)
+    (p,) = plug(text)
+    assert p["state"] == "wrong" and "mixed up" in p["why"]
+    pads.set_up(p, "GC", "pagedown")
+    assert plug(text)[0]["state"] == "ours"
+    put(pads.MINE, old.replace(f' by="{core.SLUG}"', ""))
+    assert plug(text)[0]["state"] == "yours"
+
+
+def test_n64_on_the_same_adapter_is_left_alone(plug):
+    pads.set_up(plug(BOTH)[0], "N64", "pageup")
+    assert plug(BOTH)[0]["state"] == "ours" and mine()["raphnet technologies GC/N64 to USB v3.6"]["a"][1] == 1
 
 
 def test_snes_dpad(plug):

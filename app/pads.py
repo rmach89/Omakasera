@@ -30,6 +30,8 @@ FROM_SDL = {"a": "b", "b": "a", "x": "y", "y": "x", "back": "select", "start": "
             "dpup": "up", "dpdown": "down", "dpleft": "left", "dpright": "right", "leftx": "joystick1left", "lefty": "joystick1up",
             "rightx": "joystick2left", "righty": "joystick2up", "lefttrigger": "l2", "righttrigger": "r2", "leftstick": "l3", "rightstick": "r3",
             "guide": "hotkey"}
+# Except on a GameCube pad: Batocera hands those to Dolphin by their letters. SDL's "x" is its B button, and "b" its X
+GC_LETTERS = {"a": "a", "x": "b", "b": "x", "y": "y"}
 STICKS = {"joystick1left", "joystick1up", "joystick2left", "joystick2up"}
 # An N64 pad the way Batocera's own N64 layout expects it. The button order is in raphnet's published firmware.
 N64 = {"b": 0, "a": 1, "select": 2, "start": 3, "pageup": 4, "pagedown": 5, "x": 6, "l2": 7, "y": 8, "r2": 9, "up": 10, "down": 11, "left": 12, "right": 13}
@@ -106,7 +108,7 @@ def axis(d, name, number, value):
     return (name, "axis", number, value, axes[number]) if number < len(axes) else None
 
 
-def from_sdl(d, text):
+def from_sdl(d, text, names=FROM_SDL):
     """[(Batocera's name, type, id, value, code)] from an SDL line, or None when this controller doesn't have what it names."""
     found, hat = [], order(d)[2]
     wanted = dict(p.split(":", 1) for p in text.split(",") if ":" in p)
@@ -114,7 +116,7 @@ def from_sdl(d, text):
         wanted = {k: v for k, v in wanted.items() if k not in ("leftx", "lefty")} | {"dpup": "h0.1", "dpdown": "h0.4", "dpleft": "h0.8", "dpright": "h0.2"}
     crossed = any(wanted.get(k, "").startswith("h") for k in ("dpup", "dpleft"))
     for sdl, what in wanted.items():
-        name = FROM_SDL.get(sdl)
+        name = names.get(sdl)
         if not name:                                           # C buttons as half sticks: Batocera has no word for those
             continue
         m = re.fullmatch(r"([+-]?)([abh])(\d+)(?:\.(\d+))?", what)
@@ -161,7 +163,7 @@ def profile(d, kind=None, hotkey=None):
         found = [button(d, name, n) for name, n in N64.items()] + [axis(d, "joystick1left", 0, -1), axis(d, "joystick1up", 1, -1)]
         found = found if all(found) else None
     else:
-        found = from_sdl(d, entry["buttons"])
+        found = from_sdl(d, entry["buttons"], FROM_SDL | GC_LETTERS if "GC" in (kind or family(entry["name"])) else FROM_SDL)
     if found and not any(i[0] == "hotkey" for i in found):
         source = next((i for i in found if i[0] == (hotkey or "select")), None)
         if source and hotkey != "none":
@@ -252,6 +254,8 @@ def scan():
             item |= {"state": "ours" if own.get("by") == core.SLUG else "yours", "why": "Set up" if own.get("by") == core.SLUG else "You set this one up yourself"}
             if own.get("by") == core.SLUG and wanted and item["family"] == "Steam" and differences(own, wanted):
                 item |= {"state": "wrong", "why": "This Batocera numbers it differently now"}
+            if own.get("by") == core.SLUG and "GC" in item["family"] and numbers(own).get("a", (0, 0))[1] == 7:
+                item |= {"state": "wrong", "why": "An older Omakasera mixed up A, B, X and Y"}
         elif not wanted:
             item |= {"state": "unknown", "why": "Not one Omakasera knows"}
         elif system is None:

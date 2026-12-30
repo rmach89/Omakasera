@@ -269,7 +269,7 @@ You need your own copy of each game. Return to Castle Wolfenstein is only done o
 
 ![Controllers](images/controllers.png)
 
-**Original controllers on [raphnet](https://www.raphnet-tech.com) USB adapters.** Batocera has no profile for any of them. This adds one for the adapters for N64, GameCube, SNES, NES, Saturn, Dreamcast, PlayStation, Wii Classic, 3DO, Jaguar and Vectrex controllers. N64 pads can use Batocera's own N64 layout, with the C buttons and Z where they belong. For pads without Select, you pick which button is the hotkey.
+**Original controllers on [raphnet](https://www.raphnet-tech.com) USB adapters.** Batocera has no profile for any of them. This adds one for the adapters for N64, GameCube, SNES, NES, Saturn, Dreamcast, PlayStation, Wii Classic, 3DO, Jaguar and Vectrex controllers. N64 pads can use Batocera's own N64 layout, with the C buttons and Z where they belong. GameCube pads get A, B, X and Y as printed on them. If you set one up with version 2.7.2 or older, those were mixed up: open **Controllers** and choose it again. For pads without Select, you pick which button is the hotkey.
 
 **Steam Controllers**
 
