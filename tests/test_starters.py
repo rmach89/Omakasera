@@ -176,3 +176,14 @@ def test_launch_files_fit_batocera():
                 checked += 1
     print(checked, file=sys.stderr)
     assert checked > 20 or not any(accepts.values())
+
+
+def test_scummvm_without_dummy_video(box, monkeypatch, tmp_path):
+    """Batocera 44's SDL has no "dummy" driver, and ScummVM stops when it's asked for one it doesn't have."""
+    game = R / "scummvm/My game"
+    put(game / "sky.dsk")
+    fake = put(tmp_path / "scummvm", f'#!/bin/sh\n[ "$SDL_VIDEODRIVER" = dummy ] && {{ echo "Could not initialize SDL: dummy not available!" >&2; exit 1; }}\necho "sky:sky   Beneath a Steel Sky (v0.0372 CD/DOS)   {game}"\n')
+    fake.chmod(0o755)
+    monkeypatch.setattr(starters, "SCUMMVM", str(fake))
+    monkeypatch.delenv("SDL_VIDEODRIVER")
+    assert [n for _, n, _ in starters.ask_scummvm(game)] == ["Beneath a Steel Sky (v0.0372 CD/DOS)"]

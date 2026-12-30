@@ -1,11 +1,14 @@
 import io
+import os
 import shutil
 import struct
 import subprocess
 import zipfile
 import zlib
 
+import arcade
 import core
+import doctor
 import gameid
 import pytest
 import textures
@@ -157,6 +160,27 @@ def test_7z(tmp_path):
     assert p["count"] == 1
     textures.add(p, p["games"])
     assert (core.CONFIGS / f"PCSX2/textures/SLUS-20312/replacements/a b/{TEX}").exists() and not textures.STAGING.exists()
+
+
+@pytest.mark.skipif(not shutil.which("7z"), reason="no 7z")
+def test_7z_as_on_batocera(tmp_path, monkeypatch):
+    """Batocera 44's 7z only finds its other half when it's called by its full path. And one that can't run doesn't make an archive bad."""
+    real, bin_ = shutil.which("7z"), tmp_path / "bin"
+    put(tmp_path / f"SLUS-20312/replacements/{TEX}")
+    subprocess.run([real, "a", str(BOXPS2 / "pack.7z"), "SLUS-20312"], cwd=tmp_path, check=True, capture_output=True)
+    # a program, not a script: a script is always told its full path
+    source = put(tmp_path / "7z.c", '#include <stdio.h>\n#include <string.h>\n#include <unistd.h>\nint main(int c, char **v) { if (!strchr(v[0], 47)) '
+                 '{ fprintf(stderr, "Can\'t load \'./7z.dll\' (./7z.so: cannot open)"); return 2; } execv("%s", v); return 9; }' % real)
+    bin_.mkdir()
+    if not shutil.which("gcc") or subprocess.run(["gcc", "-o", str(bin_ / "7z"), str(source)], check=False).returncode:
+        pytest.skip("no compiler")
+    monkeypatch.setenv("PATH", f"{bin_}:{os.environ['PATH']}")
+    assert subprocess.run(["7z", "l", str(BOXPS2 / "pack.7z")], capture_output=True, check=False).returncode == 2
+    assert scan()[0][0]["count"] == 1 and doctor.damaged(BOXPS2 / "pack.7z") is None
+    assert arcade.contents(BOXPS2 / "pack.7z")[1] == {TEX.lower()}
+    put(bin_ / "7z", "#!/bin/sh\necho \"Can't load './7z.dll'\" >&2\nexit 2\n")
+    (bin_ / "7z").chmod(0o755)
+    assert doctor.damaged(BOXPS2 / "pack.7z") is None and arcade.contents(BOXPS2 / "pack.7z") is arcade.UNKNOWN
 
 
 def test_full_drive(monkeypatch):

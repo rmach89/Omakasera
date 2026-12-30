@@ -10,7 +10,7 @@ Some things in Batocera take a wiki page, a text editor and a lot of renaming. O
 
 ![The home screen](images/home.png)
 
-> **New, and not confirmed on real machines yet.** It passes its automatic tests. Back up anything you can't lose, and please say how it went, also when it worked: in the app, open **Help**, then **Send to the developer**. No GitHub account needed.
+> **New, and mostly not confirmed on real machines yet.** It passes its automatic tests. On a real PC with Batocera 44, version 2.6.0 installed, opened every section and found a multi-disc game to fix. The fixes themselves, readers, drives and controllers still need trying. Back up anything you can't lose, and please say how it went, also when it worked: in the app, open **Help**, then **Send to the developer**. No GitHub account needed.
 
 > **We don't support piracy.** Copying cartridges and discs is only for backing up games you physically own. Omakasera has no games, BIOS files or keys, doesn't download any, and doesn't decrypt discs. Please don't ask for them here, and don't share your copies.
 

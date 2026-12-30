@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -28,6 +29,16 @@ CONTENT = USERDATA / "updates_dlc"      # the same layout as the Switch add-on's
 
 class Problem(Exception):
     """Something to tell the player, in plain words."""
+
+
+def seven(*args, timeout=None):
+    """Run 7z by its full path: Batocera 44's looks for the rest of itself next to the name it was called by. Raises OSError when
+    7z itself doesn't work, so that a good archive isn't called damaged."""
+    done = subprocess.run([shutil.which("7z") or "/usr/bin/7z", *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout)
+    if done.returncode > 1 and re.search(rb"can't load|7z\.(so|dll)", done.stdout + done.stderr, re.I):
+        log(f"7z doesn't work: {(done.stdout + done.stderr)[-300:]!r}")
+        raise FileNotFoundError("7z")
+    return done
 
 
 def log(text):

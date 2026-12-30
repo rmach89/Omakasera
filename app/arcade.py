@@ -20,6 +20,7 @@ SYSTEMS = ("mame", "fbneo", "neogeo", "cps1", "cps2", "cps3")
 KINDS = {("libretro", "fbneo"): "fbneo", ("libretro", "mame078plus"): "mame2003", ("libretro", "mame"): "mame", ("mame", "mame"): "mame"}
 NAMES = {"fbneo": "FinalBurn Neo", "mame2003": "MAME 2003-Plus", "mame": "MAME"}
 ENDS = (".zip", ".7z")
+UNKNOWN = ({}, {"7z itself doesn't work here"})
 
 
 def folders(kind, home):
@@ -126,10 +127,14 @@ def contents(path):
             with zipfile.ZipFile(path) as z:
                 files = [(i.CRC, i.filename) for i in z.infolist() if not i.is_dir()]
         else:
-            said = subprocess.run(["7z", "l", "-slt", "-ba", "-p", str(path)], capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=120)
+            try:
+                said = core.seven("l", "-slt", "-ba", "-p", str(path), timeout=120)
+            except FileNotFoundError:
+                return UNKNOWN
             if said.returncode:
                 return None
-            files = [(int(c, 16), n) for n, c in re.findall(r"^Path = (.+?)$.*?^CRC = ([0-9A-F]{8})$", said.stdout, re.M | re.S)]
+            files = [(int(c[1], 16), n[1]) for one in re.split(r"\r?\n\r?\n", said.stdout.decode(errors="replace"))
+                     if (n := re.search(r"^Path = (.+?)\r?$", one, re.M)) and (c := re.search(r"^CRC = ([0-9A-F]{8})\r?$", one, re.M))]
     except (OSError, zipfile.BadZipFile, subprocess.TimeoutExpired, ValueError):
         return None
     return {crc: name for crc, name in files}, {name.rsplit("/", 1)[-1].lower() for _, name in files}
@@ -291,6 +296,8 @@ def judge(lists, system, game):
     say = lambda bad, title, line, fix=None, how="": {"bad": bad, "name": title, "line": line, "fix": fix, "how": how}
     now = KINDS.get(core.emulator_of(system, game.name))
     if not here:
+        return None
+    if lists.archive(game) is UNKNOWN:
         return None
     if lists.archive(game) is None:
         return say(True, "The file is damaged", "It wasn't copied or downloaded completely.")

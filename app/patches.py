@@ -395,7 +395,10 @@ def read(p):
     if path.suffix.lower() in (".zip", ".hdn"):
         with zipfile.ZipFile(path) as z:
             return z.read(next(i for i in z.infolist() if i.filename.replace("\\", "/") == p["inside"]))
-    done = subprocess.run(["7z", "x", "-so", "-p", "--", str(path), p["inside"]], capture_output=True, stdin=subprocess.DEVNULL)
+    try:
+        done = core.seven("x", "-so", "-p", "--", str(path), p["inside"])
+    except OSError:
+        raise core.Problem("This computer can't open that kind of archive. Use a .zip, or unpack it first.") from None
     if done.returncode > 1:
         raise core.Problem("The patch couldn't be taken out of its archive.")
     return done.stdout

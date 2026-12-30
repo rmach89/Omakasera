@@ -19,7 +19,7 @@ TOOLBOX = Path(os.environ.get("OMK_TOOLBOX", "/usr/share/file-manager/actions/to
 PSN = core.CONFIGS / "rpcs3/dev_hdd0/game"
 VITA = core.SAVES / "psvita/ux0/app"
 SCUMMVM = os.environ.get("OMK_SCUMMVM", "/usr/bin/scummvm")
-SEEN = core.DATA / "scummvm-seen.json"
+SEEN = core.DATA / "scummvm-seen-2.json"
 
 
 def rule(systems, title, inside, *, take=(), place=None, text="", word="", lower=False):
@@ -243,10 +243,13 @@ def scummvm(system, t):
 
 def ask_scummvm(folder):
     with tempfile.TemporaryDirectory() as tmp:                 # its settings go here, not over the player's
-        env = os.environ | {"XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp, "XDG_DATA_HOME": tmp, "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy"}
+        env = os.environ | {"XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp, "XDG_DATA_HOME": tmp, "SDL_AUDIODRIVER": "dummy"}
+        ask = lambda **more: subprocess.run([SCUMMVM, "--detect", "--recursive", f"--path={folder}"], capture_output=True, stdin=subprocess.DEVNULL, env=env | more, timeout=60)
         try:
-            text = subprocess.run([SCUMMVM, "--detect", "--recursive", f"--path={folder}"], capture_output=True, stdin=subprocess.DEVNULL,
-                                  env=env, timeout=60).stdout.decode(errors="surrogateescape")
+            done = ask(SDL_VIDEODRIVER="dummy")
+            if b"Could not initialize SDL" in done.stdout + done.stderr:   # Batocera 44 leaves that driver out. It answers without opening a window
+                done = ask()
+            text = done.stdout.decode(errors="surrogateescape")
         except (OSError, subprocess.TimeoutExpired) as e:
             core.log(f"scummvm {folder}: {e!r}")
             return []

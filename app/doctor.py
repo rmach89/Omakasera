@@ -113,7 +113,7 @@ def damaged(path):
             return None
     elif ending == ".7z":
         try:
-            if subprocess.run(["7z", "t", "-p", str(path)], capture_output=True, stdin=subprocess.DEVNULL, timeout=900).returncode > 1:
+            if core.seven("t", "-p", str(path), timeout=900).returncode > 1:
                 return "It's damaged, or has a password."
         except (OSError, subprocess.TimeoutExpired):
             return None

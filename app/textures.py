@@ -114,7 +114,7 @@ def contents(path):
 
 def seven(*args, timeout=120):
     try:
-        done = subprocess.run(["7z", *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout)
+        done = core.seven(*args, timeout=timeout)
     except FileNotFoundError:
         raise core.Problem("This computer can't open that kind of archive. Use a .zip, or unpack it first.") from None
     except subprocess.TimeoutExpired:
