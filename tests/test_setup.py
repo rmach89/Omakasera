@@ -254,6 +254,7 @@ def test_screens(box, monkeypatch):
     put(core.USERDATA / "system/wine-bottles/windows/wine-tkg/My Quest.pc.wine/drive_c/users/root/Documents/Quest/a.sav")
     xbox_game(R / "xbox/Loose Game")
     pup(core.USERDATA / "bios/other.pup")
+    pygame.init()
     a = app.App(pygame.display.set_mode((1280, 720)))
     wait(a)
 
