@@ -59,7 +59,7 @@ class Lists:
     """The lists, each read when it's first needed, and what's in every archive that was looked at."""
 
     def __init__(self, stop=None):
-        self.stop, self.lists, self.archives, self.checked = stop, {}, {}, {}
+        self.stop, self.lists, self.archives, self.checked, self.discs = stop, {}, {}, {}, {}
 
     def list(self, kind):
         if kind not in self.lists:
@@ -203,7 +203,7 @@ def check(lists, kind, name, home, extra=()):
     for disc, sha1 in game["discs"]:
         places = [folder / p / f"{disc}.chd" for folder in where for p in (line if kind == "mame" else [name])]
         if not any(p.is_file() for p in places):
-            discs.append((disc, loose(home, disc, sha1), home / name / f"{disc}.chd"))
+            discs.append((disc, loose(lists, home, disc, sha1), home / name / f"{disc}.chd"))
     zips = list(dict.fromkeys(zips))
     out = {"state": "bad" if zips or gone or discs else "close" if differs else "good", "zips": zips, "gone": gone, "of": total, "discs": discs, "poor": game["poor"], "title": game["title"]}
     lists.checked[kind, name, home, extra] = out
@@ -215,9 +215,11 @@ def logic(size):
     return size < 4096 and size & (size - 1) != 0
 
 
-def loose(home, disc, sha1):
+def loose(lists, home, disc, sha1):
     """A game's disc that's somewhere else in the folder, or has another name."""
-    found = [folder / f for folder, files in core.walk(home) for f in files if f.lower().endswith(".chd")]
+    if home not in lists.discs:
+        lists.discs[home] = [folder / f for folder, files in core.walk(home) for f in files if f.lower().endswith(".chd")]
+    found = lists.discs[home]
     return next((p for p in found if sha1 and disc_sha1(p) == sha1), None) or next((p for p in found if p.stem.lower() == disc.lower()), None)
 
 
@@ -360,15 +362,22 @@ def elsewhere(lists, system, game):
     home = game.parent
     for other in ("fbneo", "mame"):
         there = core.systems().get(other)
-        if other == system or not there or not there[0].is_dir() or (there[0] / game.name).exists():
+        if other == system or not there or not there[0].is_dir():
+            continue
+        place = nearest(there[0], home)
+        if (copy := next((p for p in dict.fromkeys((place / game.name, there[0] / game.name)) if p.is_file()), None)) and copy.samefile(game):
             continue
         for kind, pair in sorted(choices(other).items(), key=lambda c: c[1] != core.emulator_of(other)):
-            r = check(lists, kind, game.stem, there[0], (home,))
+            r = check(lists, kind, game.stem, place, (home,))
             if r["state"] != "good" or r["poor"]:
                 continue
+            if copy:
+                return {"bad": True, "name": f"You have it in the {other} folder", "line": f"It starts there, in {label(kind)}. It can't start from here, so this copy isn't needed.", "fix": None, "how": "twice"}
 
-            def go(kind=kind, pair=pair, folder=there[0], other=other):
+            def go(kind=kind, pair=pair, folder=place, other=other):
                 core.check_idle()
+                if game.stat().st_dev != folder.stat().st_dev and shutil.disk_usage(folder).free < game.stat().st_size + (1 << 30):
+                    raise core.Problem(f"There isn't enough room on the drive with the {other} folder.")
                 with core.change(f"To {other}: {game.stem}") as this:
                     target = folder / game.name
                     this.move(game, target)
@@ -383,6 +392,14 @@ def elsewhere(lists, system, game):
                 return f"It's in your {core.system_titles().get(other, other)} games now"
             return {"bad": True, "name": f"It belongs in the {other} folder", "line": f"It fits {label(kind)}. Choose this to move it there.", "fix": go, "how": "folder"}
     return None
+
+
+def nearest(folder, home):
+    """Where in another system's folder a game goes. When the games are on another drive, that's the linked folder there, if there is one."""
+    drive = home.stat().st_dev
+    if folder.stat().st_dev == drive:
+        return folder
+    return next((p for p in sorted(folder.iterdir()) if p.is_symlink() and p.is_dir() and p.stat().st_dev == drive), folder)
 
 
 def games():

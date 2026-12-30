@@ -26,7 +26,10 @@ NOT_SAVES = re.compile(r"^(microsoft.*|temp|my games|my (music|pictures|videos)|
 
 def games(system="windows"):
     here = core.systems().get(system)
-    return sorted((p for p in here[0].iterdir() if p.is_dir() and p.suffix.lower() in (".pc", ".wine")), key=lambda p: p.name.lower()) if here and here[0].is_dir() else []
+    top = [p for p in here[0].iterdir() if p.is_dir() and not p.name.startswith(".")] if here and here[0].is_dir() else []
+    good = lambda p: p.suffix.lower() in (".pc", ".wine")
+    inside = [q for p in top if not good(p) for q in p.iterdir() if q.is_dir() and good(q)]    # also in a folder or a link to another drive
+    return sorted([*filter(good, top), *inside], key=lambda p: p.name.lower())
 
 
 def bottle(game):
@@ -75,7 +78,7 @@ def imports(path):
 def uses(game):
     """[(part, title)] that the game's programs ask for, leaving out what they bring along."""
     asked, own, looked = set(), set(), 0
-    for folder, files in core.walk(game, 6):
+    for folder, files in core.walk(game, 6, links=False):
         if any(p.lower() in ("windows", "windowsapps") for p in folder.relative_to(game).parts):
             continue
         for f in files:

@@ -181,12 +181,21 @@ def emulator_of(system, file=None):
     return usual
 
 
-def walk(folder, depth=4):
-    """Every folder with its files, not following links, skipping hidden and artwork folders."""
+def walk(folder, depth=4, links=True):
+    """Every folder with its files, skipping hidden and artwork folders. Linked folders count too, as in the menu, but only near the top:
+    deeper down they're part of a game, and a Windows game has some that lead to the whole computer."""
     skip = {"images", "videos", "manuals", "media", "downloaded_images"}
-    base = len(Path(folder).parts)
-    for root, dirs, files in os.walk(folder):
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d.lower() not in skip)
+    base, seen = len(Path(folder).parts), {os.path.realpath(folder)}
+
+    def fresh(path, near):
+        real = os.path.realpath(path)
+        if real in seen or os.path.islink(path) and (not links or not near or any(s == real or s.startswith(real.rstrip("/") + "/") for s in seen)):
+            return False
+        seen.add(real)
+        return True
+    for root, dirs, files in os.walk(folder, followlinks=True):
+        dirs[:] = sorted((d for d in dirs if not d.startswith(".") and d.lower() not in skip), key=lambda d: (os.path.islink(os.path.join(root, d)), d))
+        dirs[:] = [d for d in dirs if fresh(os.path.join(root, d), len(Path(root).parts) - base < 2)]
         if len(Path(root).parts) - base >= depth:
             dirs[:] = []
         yield Path(root), sorted(f for f in files if not f.startswith(".") and f != "Play current disc.iso")

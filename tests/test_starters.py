@@ -143,7 +143,7 @@ def test_batoceras_package_tool(monkeypatch, tmp_path):
 @pytest.mark.skipif(not os.environ.get("OMK_SCUMMVM_GAME"), reason="needs ScummVM and a free game's folder")
 def test_scummvm(monkeypatch):
     monkeypatch.setattr(starters, "SCUMMVM", shutil.which("scummvm", path="/usr/games:/usr/bin"))
-    shutil.copytree(os.environ["OMK_SCUMMVM_GAME"], R / "scummvm/My game")
+    shutil.copytree(os.environ["OMK_SCUMMVM_GAME"], R / "scummvm/My game", ignore=shutil.ignore_patterns("*.scummvm"))
     put(R / "scummvm/Other/readme.txt")
     found = names()
     assert list(found) == ["Beneath a Steel Sky"]

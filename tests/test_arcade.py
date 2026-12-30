@@ -3,6 +3,7 @@ import gzip
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 import zipfile
 import zlib
@@ -168,6 +169,43 @@ def test_whole_list(box):
     GO.set()
     with pytest.raises(core.Problem):
         arcade.look(lambda t: None, GO)
+
+
+def test_linked_folder(box):
+    """A whole collection on another drive, linked into the folder, as the menu shows it."""
+    drive = box / "drive/arcade"
+    pack(drive / "quest.zip", OLD, B)
+    pack(drive / "questj.zip", C)
+    (R / "mame/roms").symlink_to(drive)
+    (drive / "loop").symlink_to(R / "mame")
+    (R / "mame/everything").symlink_to("/")
+    assert sorted(p.name for _, p in arcade.games()) == ["quest.zip", "questj.zip"]
+    pack(R / "fbneo/quest.zip", A, B)
+    found, fine = arcade.look(lambda t: None, GO)
+    assert fine == 2 and found[0]["name"] == "It belongs in the fbneo folder"
+    pack(R / "fbneo/questj.zip", C)
+    found, _ = arcade.look(lambda t: None, GO)
+    assert found[0]["name"] == "You have it in the fbneo folder" and not found[0]["fix"]
+
+
+@pytest.mark.skipif(not os.access("/dev/shm", os.W_OK) or os.stat("/dev/shm").st_dev == os.stat("/tmp").st_dev, reason="needs a second drive")
+def test_stays_on_its_drive(box):
+    """A game that belongs in the other folder isn't copied off its own drive when that folder has a link there."""
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as drive:
+        drive = Path(drive)
+        (drive / "fbneo").mkdir()
+        pack(drive / "mame/questj.zip", C)
+        pack(drive / "mame/quest.zip", A, B)
+        (R / "mame/roms").symlink_to(drive / "mame")
+        (R / "fbneo/roms").symlink_to(drive / "fbneo")
+        judge("mame", R / "mame/roms/questj.zip")["fix"]()
+        assert (drive / "fbneo/questj.zip").is_file() and not (drive / "mame/questj.zip").exists()
+        assert judge("fbneo", R / "fbneo/roms/questj.zip")["bad"] is None
+        core.undo(core.history()[0]["file"])
+        assert (drive / "mame/questj.zip").is_file() and not (drive / "fbneo/questj.zip").exists()
+        (R / "fbneo/roms").unlink()
+        judge("mame", R / "mame/roms/questj.zip")["fix"]()
+        assert (R / "fbneo/questj.zip").is_file()
 
 
 def test_doctor(box):

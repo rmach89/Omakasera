@@ -398,7 +398,7 @@ class App:
                 return [{"label": "Start the game once first", "line": "Batocera makes its Windows then, even if the game itself doesn't start", "tick": None}]
             for part, title in got["uses"]:
                 there = part in got["added"]
-                out.append({"label": title, "line": "Added" if there else "The game uses this. Batocera's own version of it is often enough", "tag": "PART", "tick": there,
+                out.append({"label": title, "line": "Added" if there else "Try this one last. Batocera's own .NET usually does" if part == "dotnet48" else "The game uses this. Batocera's own version of it is often enough", "tag": "PART", "tick": there,
                             **({} if there else {"act": lambda part=part, title=title: self.ask_part(game, part, title, look)})})
             if len(got["uses"]) < len(winparts.PARTS):
                 out.append({"label": "Add another part", "line": "If a guide for the game names one", "help": True, "act": lambda: self.show("Which part?", game.stem, lambda: [

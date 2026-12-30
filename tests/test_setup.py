@@ -212,6 +212,19 @@ def test_windows_parts(box, monkeypatch):
         winparts.add(game, "physx", "PhysX", quiet, GO)
 
 
+def test_windows_on_another_drive(box):
+    """Games in a linked folder are found, and the links inside a game's Windows, one of them to the whole computer, aren't followed."""
+    game = box / "drive/My Quest.wine"
+    exe(game / "drive_c/quest.exe", "MSVCR90.dll")
+    exe(box / "elsewhere/other.exe", "MSVCP140.dll")
+    (game / "dosdevices").mkdir()
+    (game / "dosdevices/z:").symlink_to("/")
+    (game / "drive_c/y").symlink_to(box / "elsewhere")
+    (R / "windows/roms").symlink_to(box / "drive")
+    found, = winparts.games()
+    assert found == R / "windows/roms/My Quest.wine" and winparts.uses(found) == [("vcrun2008", "Visual C++ 2008")]
+
+
 def test_windows_saves(box):
     game = R / "windows/My Quest.pc"
     put(game / "autorun.cmd", 'CMD="quest.exe"\r\nDIR=./bin\r\n')

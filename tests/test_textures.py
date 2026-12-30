@@ -155,7 +155,7 @@ def test_escaping_zip():
 @pytest.mark.skipif(not shutil.which("7z"), reason="no 7z")
 def test_7z(tmp_path):
     put(tmp_path / f"SLUS-20312/replacements/a b/{TEX}")
-    subprocess.run(["7z", "a", str(BOXPS2 / "pack.7z"), "SLUS-20312"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run([shutil.which("7z"), "a", str(BOXPS2 / "pack.7z"), "SLUS-20312"], cwd=tmp_path, check=True, capture_output=True)
     (p,), _ = scan()
     assert p["count"] == 1
     textures.add(p, p["games"])
@@ -170,7 +170,7 @@ def test_7z_as_on_batocera(tmp_path, monkeypatch):
     subprocess.run([real, "a", str(BOXPS2 / "pack.7z"), "SLUS-20312"], cwd=tmp_path, check=True, capture_output=True)
     # a program, not a script: a script is always told its full path
     source = put(tmp_path / "7z.c", '#include <stdio.h>\n#include <string.h>\n#include <unistd.h>\nint main(int c, char **v) { if (!strchr(v[0], 47)) '
-                 '{ fprintf(stderr, "Can\'t load \'./7z.dll\' (./7z.so: cannot open)"); return 2; } execv("%s", v); return 9; }' % real)
+                 '{ fprintf(stderr, "Can\'t load \'./7z.dll\' (./7z.so: cannot open)"); return 2; } v[0] = "%s"; execv(v[0], v); return 9; }' % real)
     bin_.mkdir()
     if not shutil.which("gcc") or subprocess.run(["gcc", "-o", str(bin_ / "7z"), str(source)], check=False).returncode:
         pytest.skip("no compiler")
