@@ -231,7 +231,7 @@ def test_windows_saves(box):
 
 def test_real_programs():
     """The reader against programs somebody else made, when Python's own are around."""
-    import setuptools
+    setuptools = pytest.importorskip("setuptools")
     for name in ("cli-32.exe", "cli-64.exe", "gui-arm64.exe"):
         path = Path(setuptools.__file__).with_name(name)
         if path.exists():
