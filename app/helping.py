@@ -107,6 +107,12 @@ TOPICS = (
         "Choose Controllers, then the Steam Controller.",
         "Unplug it and plug it back in when the app says so.",
         "Tip: the 2026 one works best on Batocera 44 or newer. On 42 and 43 the app offers a helper.")),
+    ("Use a Switch 2 GameCube controller", "Wireless, experimental", (
+        "Choose Controllers, then Pair a Switch 2 GameCube controller, then Pair.",
+        "Hold its small Sync button until the lights move.",
+        "When it's paired, press a button on it and wait a few seconds.",
+        "It disconnects after 15 minutes without a touch. Press a button to connect it again.",
+        "Tip: don't pair it in Batocera's own Bluetooth menu, that can't work. Undo turns the helper off.")),
     ("Put something back", "Undo", (
         "Choose Undo. The newest change is on top.",
         "Choose it, then Undo.",

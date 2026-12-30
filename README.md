@@ -280,6 +280,17 @@ You need your own copy of each game. Return to Castle Wolfenstein is only done o
 
 Batocera 42 and 43 have no driver for the 2026 one. The helper is a small program that turns it into a gamepad. It only runs when you turn it on, and stops being used once Linux has the driver.
 
+**Nintendo's GameCube controller for the Switch 2, wireless** *(experimental)*. Batocera can't use it wirelessly, and pairing it in Batocera's own Bluetooth menu fails. Choose **Pair a Switch 2 GameCube controller**, then hold its Sync button. That sets up its buttons too, with A, B, X, Y, Z and the analog triggers where GameCube games expect them. The Home button is the hotkey, and C is Select.
+
+- After that, press a button on it to connect. It disconnects after 15 minutes without a touch.
+- One works at a time, and there's no rumble.
+- If another app comes with the same helper, they share the controller: only one helper runs it, and the other takes over when that one is removed.
+- You may have to pair it with your Switch 2 again to use it there.
+- A small helper runs in the background while one is paired, and looks for the controller for one second in every three. If other Bluetooth controllers stutter, undo the pairing to turn it off.
+- With a cable it needs Linux 7.4, which the Batocera in development has. This helper doesn't do the cable.
+
+It was tested in a virtual machine with a pretend controller, not with a real one.
+
 Nobody has tried these on real hardware yet. Some raphnet adapters' buttons are only known from Windows, and the app says so when it sets one up.
 
 ### Undo
@@ -299,7 +310,7 @@ Every change is written down before it's made. Undo puts them back one at a time
 - Launch files, and folders and files that were moved or renamed for a PC game or port.
 - In Cemu's settings, one extra game folder.
 - In EmulationStation's own list of controllers, the profile of a controller you set up here.
-- One entry in Ports and one under F1. Batocera rebuilds that part of the system at every boot, so a small service puts the F1 entry's symlink back and exits. Nothing keeps running, and no overlay is saved.
+- One entry in Ports and one under F1. Batocera rebuilds that part of the system at every boot, so a small service puts the F1 entry's symlink back and exits. Nothing keeps running except a controller helper you turned on, and no overlay is saved.
 
 It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates, to get a texture pack you choose from its maker's page, to have Batocera's `winetricks` get a part for a Windows game, and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
 
@@ -317,4 +328,4 @@ What it set up keeps working. The undo history is kept unless you add `--all` at
 
 Unofficial, and not affiliated with the Batocera team. GPL-2.0-or-later; the fonts have [their own license](app/font-licenses.txt), and so do [the programs by others that come with it](app/helpers-licenses.txt), FlashGBX and redumper (GPL-3.0).
 
-**With thanks to** Lesserkuma for FlashGBX, superg for redumper, the [SDL controller database](https://github.com/mdqinc/SDL_GameControllerDB) (zlib license) for most adapters' buttons, raphnet's published firmware for the N64 and GameCube ones, and Linux's `hid-steam` driver and SDL for how the 2026 Steam Controller talks. Not affiliated with raphnet technologies or Valve. Please don't send questions about this app to raphnet.
+**With thanks to** Lesserkuma for FlashGBX, superg for redumper, the [SDL controller database](https://github.com/mdqinc/SDL_GameControllerDB) (zlib license) for most adapters' buttons, raphnet's published firmware for the N64 and GameCube ones, Linux's `hid-steam` driver and SDL for how the 2026 Steam Controller talks, and Linux's `hid-nintendo` driver, [ndeadly's research](https://github.com/ndeadly/switch2_controller_research) and [switch2-controllers-linux](https://github.com/trevlars/switch2-controllers-linux) (MIT license) for how the Switch 2 one does. Not affiliated with raphnet technologies, Valve or Nintendo. Please don't send questions about this app to raphnet.

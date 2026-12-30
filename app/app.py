@@ -192,7 +192,7 @@ class App:
         self.loose, self.wingames = images.xbox_folders(), winparts.games()
         self.xbox, self.big = images.xbox(), images.scan()
         self.past = core.history()
-        self.pads = pads.scan()
+        self.pads, self.can_pair = pads.scan(), pads.can_pair()
 
     def job(self, fn, done=None, busy="One moment..."):
         self.busy, self.dirty = busy, True
@@ -295,7 +295,7 @@ class App:
              (f"{linked} IN", False) if linked else (f"{match} MATCH" + ("ES" if match > 1 else ""), False) if match else ("HAVE A LOOK", False), self.open_slot2),
             ("hacks", "Your own games", "Copy your cartridges and discs. Also fan translations, ROM hacks and saves.",
              (f"{hacks} TO DO", True) if hacks else ("ADD SOME", False), self.open_hacks),
-            ("pads", "Controllers", "Original controllers on raphnet adapters, and both Steam Controllers.",
+            ("pads", "Controllers", "Original controllers on raphnet adapters, Steam Controllers, and the Switch 2 GameCube one.",
              (f"{todo} TO SET UP", True) if todo else (f"{len(self.pads)} READY", False) if self.pads else ("PLUG ONE IN", False), self.open_pads),
             ("undo", "Undo", "Puts your last change back the way it was.", (f"{len(self.past)} SAVED", False) if self.past else ("NOTHING YET", False), self.open_undo),
             ("help", "Help", "How everything works, and a way to reach the developer.", ("HOW TO", False), self.open_help),
@@ -912,12 +912,20 @@ class App:
                           "warn": p["state"] in ("wrong", "unknown", "helper"), "act": lambda p=p: self.pick_pad(p)})
         if not self.pads:
             items.append({"label": "Nothing to set up", "line": "No raphnet adapter or Steam Controller is plugged in.", "tick": None})
+        if self.can_pair:
+            items.append({"label": "Pair a Switch 2 GameCube controller", "line": "Wireless. Experimental", "act": self.ask_switch2})
         items.append({"label": "Look again", "line": "After plugging something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         items.append({"label": "What works?", "line": "Adapters and controllers", "help": True, "act": lambda: self.tell(
             "What works",
             "raphnet's USB adapters for NES, SNES, N64, GameCube, Saturn, Dreamcast, PlayStation, Wii Classic, 3DO, Jaguar and Vectrex controllers, "
-            "and Valve's 2015 and 2026 Steam Controllers. Other controllers are set up in the main menu, under Controller Settings.")})
+            "and Valve's 2015 and 2026 Steam Controllers, and Nintendo's GameCube controller for the Switch 2, wireless. Other controllers are set up in the main menu, under Controller Settings.")})
         return items
+
+    def ask_switch2(self):
+        got = {}
+        self.ask("Pair it?", "This is new, and nobody has tried it with a real controller yet. It has no rumble, and one works at a time. A small helper runs in the background, and Undo turns it off.|"
+                 "Choose Pair, then hold the small Sync button until the lights move. You may have to pair it with your Switch 2 again later.",
+                 ("Pair", lambda: self.slowly(lambda say, stop: got.update(text=pads.pair_switch2(say, stop)), lambda: self.tell("Controllers", got["text"] + "."), "Starting Bluetooth...")), ("Not now", None))
 
     def pick_pad(self, p):
         state, label = p["state"], p["label"]
@@ -965,7 +973,7 @@ class App:
             got["text"] = pads.set_up(p, kind, hotkey, n64)
             self.rescan()
 
-        self.job(work, lambda: self.tell("It's set up", "Unplug it and plug it back in, so the menu picks it up."
+        self.job(work, lambda: self.tell("It's set up", ("Press a button on it to connect it again" if p["family"] == "Switch 2" and p["device"]["bus"] == 5 else "Unplug it and plug it back in") + ", so the menu picks it up."
                  + (" This adapter's buttons are only known from Windows so far. If one is wrong, please send a report from Help." if p.get("untried") else "")), "Setting it up...")
 
     # ------------------------------------------------------------- help, and reaching the developer

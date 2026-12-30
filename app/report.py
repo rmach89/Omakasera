@@ -29,6 +29,7 @@ PROBLEMS = (
     ("GBA games in DS games", "The DS game doesn't see the cartridge"),
     ("A raphnet adapter", "A button is wrong, or it isn't seen"),
     ("A Steam Controller", "The 2015 or the 2026 one"),
+    ("A Switch 2 GameCube controller", "It doesn't pair, or a button is wrong"),
     ("Undo", "Something didn't go back"),
     ("Something in this app", "The screens, updates or the text"),
     ("Something else", "Say what it is in the next step"),
@@ -93,7 +94,7 @@ def controllers():
     """What this app's controllers send: that's what a missing profile needs."""
     lines = ["", "Controllers"]
     for d in pads.plugged_in():
-        if d["vendor"] in (pads.RAPHNET, pads.VALVE):
+        if d["vendor"] in (pads.RAPHNET, pads.VALVE) or (d["vendor"], d["product"]) == (pads.NINTENDO, pads.GC2):
             hexes = lambda codes: " ".join(f"{c:x}" for c in sorted(codes))
             lines.append(f"  {d['name']} {pads.guid(d)}, buttons {hexes(k for k in d['keys'] if k >= 0x100)}, axes {hexes(d['axes'])}")
     with contextlib.suppress(OSError, core.Problem):
