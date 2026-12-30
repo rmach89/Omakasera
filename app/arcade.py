@@ -374,23 +374,27 @@ def elsewhere(lists, system, game):
             if copy:
                 return {"bad": True, "name": f"You have it in the {other} folder", "line": f"It starts there, in {label(kind)}. It can't start from here, so this copy isn't needed.", "fix": None, "how": "twice"}
 
-            def go(kind=kind, pair=pair, folder=place, other=other):
+            def along(kind=kind, folder=place):
+                """Its parent, BIOS and parts, as far as they're next to it and not there yet."""
+                needs = [*chain(lists, kind, game.stem)[1:], *(parts(lists, game.stem) if kind == "mame" else ())]
+                return [path for n in needs if (path := find(n, (home,))) and not find(n, folders(kind, folder))]
+
+            def go(kind=kind, pair=pair, folder=place, other=other, along=along):
                 core.check_idle()
-                if game.stat().st_dev != folder.stat().st_dev and shutil.disk_usage(folder).free < game.stat().st_size + (1 << 30):
+                if game.stat().st_dev != folder.stat().st_dev and shutil.disk_usage(folder).free < sum(p.stat().st_size for p in (game, *along())) + (1 << 30):
                     raise core.Problem(f"There isn't enough room on the drive with the {other} folder.")
                 with core.change(f"To {other}: {game.stem}") as this:
                     target = folder / game.name
                     this.move(game, target)
-                    needs = [*chain(lists, kind, game.stem)[1:], *(parts(lists, game.stem) if kind == "mame" else ())]
-                    for n in needs:
-                        if (path := find(n, (home,))) and not find(n, folders(kind, folder)):
-                            this.copy(path, folder / path.name)
+                    for path in along():
+                        this.copy(path, folder / path.name)
                     if core.emulator_of(other) != pair:
                         prefix = core.game_prefix(other, game.name)
                         this.conf({f"{prefix}.emulator": pair[0], f"{prefix}.core": pair[1]})
                 core.menu_call("/reloadgames")
                 return f"It's in your {core.system_titles().get(other, other)} games now"
-            return {"bad": True, "name": f"It belongs in the {other} folder", "line": f"It fits {label(kind)}. Choose this to move it there.", "fix": go, "how": "folder"}
+            return {"bad": True, "name": f"It belongs in the {other} folder", "line": f"It fits {label(kind)}. Choose this to move it there.", "fix": go, "how": "folder",
+                    "far": {"system": other, "to": place, "files": [game, *along()]} if game.stat().st_dev != place.stat().st_dev else None}
     return None
 
 
@@ -400,6 +404,23 @@ def nearest(folder, home):
     if folder.stat().st_dev == drive:
         return folder
     return next((p for p in sorted(folder.iterdir()) if p.is_symlink() and p.is_dir() and p.stat().st_dev == drive), folder)
+
+
+def leaving(found):
+    """What to say before fixing these, when some would go to another drive than the one they're on. None when they all stay."""
+    far = [g["far"] for g in found if g.get("far")]
+    if not far:
+        return None
+    lines = []
+    for system in dict.fromkeys(f["system"] for f in far):
+        some = [f for f in far if f["system"] == system]
+        to, n = some[0]["to"], len(some)
+        size = sum(p.stat().st_size for p in {p for f in some for p in f["files"]} if p.is_file())
+        drive = "your main drive" if to.stat().st_dev == core.USERDATA.stat().st_dev else "another drive"
+        lines.append(f"{n} game{'s' if n > 1 else ''} would leave the drive {'they are' if n > 1 else 'it is'} on and go to the {system} folder on {drive}. "
+                     f"That takes {core.size_text(size)} there, and {core.size_text(shutil.disk_usage(to).free)} is free.")
+    names = " and ".join(dict.fromkeys(f["system"] for f in far))
+    return "|".join([*lines, f"To keep {'them' if len(far) > 1 else 'it'} on the same drive, first link a folder from that drive into roms/{names.replace(' and ', ' and roms/')}, then check again."])
 
 
 def games():

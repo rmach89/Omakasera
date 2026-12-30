@@ -208,6 +208,56 @@ def test_stays_on_its_drive(box):
         assert (R / "fbneo/questj.zip").is_file()
 
 
+@pytest.mark.skipif(not os.access("/dev/shm", os.W_OK) or os.stat("/dev/shm").st_dev == os.stat("/tmp").st_dev, reason="needs a second drive")
+def test_asks_before_leaving_the_drive(box, monkeypatch):
+    """Fix says which games would go to another drive, and can leave those out. It doesn't ask when they stay on theirs."""
+    import app
+    import pygame
+    from test_app import wait
+    monkeypatch.setattr(app.App, "load", lambda self: None)
+    pygame.init()
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as drive:
+        drive = Path(drive)
+        pack(drive / "mame/questj.zip", C)
+        pack(drive / "mame/quest.zip", A, B)                                       # fine where it is, but the other one needs it too
+        pack(drive / "mame/slug.zip", C, BIOS1)
+        (R / "mame/roms").symlink_to(drive / "mame")
+        chd(R / "mame/thedisc.chd")
+        pack(R / "mame/disc.zip", A)
+        before = tree(drive), tree(R)
+
+        def opened(size=(640, 480)):
+            a = app.App(pygame.display.set_mode(size))
+            wait(a)
+            a.open_arcade(), wait(a)
+            return a
+        a = opened()
+        assert a.pages[-1]["items"][0]["label"] == "Fix 3 games"
+        a.act("ok"), a.draw()
+        assert not a.busy and (tree(drive), tree(R)) == before                     # one press changes nothing
+        sizes = sum((drive / "mame" / n).stat().st_size for n in ("quest.zip", "questj.zip", "slug.zip"))
+        assert a.dialog["text"].startswith("2 games would leave the drive they are on and go to the fbneo folder on your main drive. "
+                                           f"That takes {core.size_text(sizes)} there") and "roms/fbneo" in a.dialog["text"]
+        assert [o[0] for o in a.dialog["options"]] == ["Fix only 1", "Fix all 3", "Cancel"] and a.dialog["sel"] == 0
+        a.act("ok"), wait(a)
+        assert tree(drive) == before[0] and (R / "mame/disc/thedisc.chd").is_file()
+
+        a = opened((1920, 1080))
+        a.act("ok"), a.draw()
+        assert [o[0] for o in a.dialog["options"]] == ["Fix all 2", "Cancel"] and a.dialog["sel"] == 1
+        a.act("ok")
+        assert not a.busy and tree(drive) == before[0]
+        a.act("down"), a.act("ok"), a.draw()                                       # one game by itself says so too
+        assert "1 game would leave the drive it is on" in a.dialog["text"] and a.dialog["options"][a.dialog["sel"]][0] == "Cancel"
+        a.act("back")
+
+        (drive / "fbneo").mkdir()
+        (R / "fbneo/roms").symlink_to(drive / "fbneo")
+        a = opened()
+        a.act("ok"), wait(a)
+        assert (drive / "fbneo/questj.zip").is_file() and not (R / "fbneo/questj.zip").exists()
+
+
 def test_doctor(box):
     path = pack(R / "fbneo/questj.zip", C)
     os.utime(path, (1, 1))

@@ -56,7 +56,7 @@ Save **states** stay with the old entries, because they belong to one disc.
 
 It compares every `.zip` and `.7z` in `mame`, `fbneo` and `neogeo` with what the emulators on your machine ask for. The lists come with Batocera, so nothing is downloaded.
 
-- **It can fix** games that fit another emulator you have, games in the wrong one of those folders, renamed games, and discs (`.chd`) in the wrong place. Undo puts each one back.
+- **It can fix** games that fit another emulator you have, games in the wrong one of those folders, renamed games, and discs (`.chd`) in the wrong place. When games would go to another drive, it asks first and says how much room they take. Undo puts each one back.
 - **It tells you** which `.zip` is missing, such as a parent game or `neogeo.zip`, or that a game was made for another version, and which files differ.
 - It also says when the emulator itself lists a game as not working yet.
 

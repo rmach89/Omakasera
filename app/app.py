@@ -989,10 +989,21 @@ class App:
             found, fine = got["found"]
             ready = [g for g in found if g["fix"]]
 
+            def fix(some):
+                self.slowly(lambda say, stop: got.update(text=arcade.fix_all(some)), after, "Fixing...")
+
+            def fix_ready():
+                stay = [g for g in ready if not g.get("far")]
+                if not (warning := arcade.leaving(ready)):
+                    return fix(ready)
+                self.ask(f"Fix {len(ready)} game{'s' if len(ready) > 1 else ''}?", warning + (f"|The other {len(stay)} stay{'s' if len(stay) == 1 else ''} on {'its' if len(stay) == 1 else 'their'} drive." if stay else ""), *([(f"Fix only {len(stay)}", lambda: fix(stay))] if stay else []),
+                         (f"Fix {'all ' if len(ready) > 1 else ''}{len(ready)}", lambda: fix(ready)), ("Cancel", None), sel=0 if stay else 1)
+
             def about(g):
                 text = f"{g['path'].name}: {g['name']}|{re.sub(r' ?Choose this to [^.]*[.]', '', g['line'])}"
                 if g["fix"]:
-                    self.ask(g["title"], text, ("Fix it", lambda: self.slowly(lambda say, stop: got.update(text=arcade.fix_all([g])), after, "Fixing...")), ("Cancel", None))
+                    warning = arcade.leaving([g])
+                    self.ask(g["title"], text + (f"|{warning}" if warning else ""), ("Fix it", lambda: fix([g])), ("Cancel", None), sel=1 if warning else 0)
                 else:
                     self.tell(g["title"], text)
 
@@ -1002,7 +1013,7 @@ class App:
 
             def items():
                 out = [{"label": f"Fix {len(ready)} game{'s' if len(ready) > 1 else ''}", "line": "The ones that only need a setting, a name or another folder", "go": True,
-                        "act": lambda: self.slowly(lambda say, stop: got.update(text=arcade.fix_all(ready)), after, "Fixing...")}] if ready else []
+                        "act": fix_ready}] if ready else []
                 out += [{"label": g["title"], "line": f"{g['name']}. {re.sub(r' ?Choose this to [^.]*[.]', '', g['line'])}", "tag": "Can be fixed" if g["fix"] else "", "warn": g["bad"], "act": lambda g=g: about(g)} for g in found]
                 return out or [{"label": "Every game has what it needs" if fine else "No arcade games to check", "line": "" if fine else "They go in the mame, fbneo or neogeo folder, as .zip", "tick": bool(fine) or None}]
             self.show("Arcade games", f"{fine} {'is' if fine == 1 else 'are'} fine" + (f", {len(found)} need{'s' if len(found) == 1 else ''} a look" if found else ""), items)
