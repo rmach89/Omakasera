@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Controllers Batocera has no profile for, or a wrong one: raphnet's adapters for old controllers, and Steam Controllers.
+"""Controllers Batocera has no profile for, or a wrong one: raphnet's adapters for old controllers, Steam Controllers,
+and the GameCube controller for the Switch 2.
 
 A profile says "D-pad up is button 15", counted the way SDL counts what Linux reports. Linux renumbers some of them now and
 then, so nothing here has fixed numbers: they are worked out from the controller that's plugged in, on the Linux that's running.
@@ -11,15 +12,18 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import core
+import switch2gc
 
 DEVICES = Path(os.environ.get("OMK_INPUTS", "/proc/bus/input/devices"))
 USB = Path(os.environ.get("OMK_USB", "/sys/bus/usb/devices"))
 MINE = core.CONFIGS / "emulationstation/es_input.cfg"
 THEIRS = core.SHARE / "es_input.cfg"
-RAPHNET, VALVE = 0x289B, 0x28DE
+RAPHNET, VALVE, NINTENDO, GC2 = 0x289B, 0x28DE, switch2gc.NINTENDO, switch2gc.GC2    # the last is the GameCube controller for the Switch 2
 STEAM_OLD = {0x1102: "Steam Controller (2015)", 0x1142: "Steam Controller (2015)", 0x1105: "Steam Controller (2015)", 0x1106: "Steam Controller (2015)"}
 STEAM_NEW = {0x1302: "Steam Controller (2026)", 0x1303: "Steam Controller (2026)", 0x1304: "Steam Controller (2026)", 0x1305: "Steam Controller (2026)"}
 HELPER = core.DATA / "steam-helper"                            # there when the helper for Batocera 42 and 43 is on
+GC2_NAME = "GameCube controller (Switch 2)"
+SWITCH2 = switch2gc.paired(core.SLUG)                          # the ones paired here. Its helper is on while it's there
 
 # Linux's own names for the buttons and sticks (input-event-codes.h)
 KEY = {"south": 0x130, "east": 0x131, "west": 0x133, "north": 0x134, "l1": 0x136, "r1": 0x137, "l2": 0x138, "r2": 0x139,
@@ -87,8 +91,8 @@ def guid(d):
 def order(d):
     """(buttons, axes, has a hat) with the codes in the order SDL numbers them."""
     joystick = sorted(k for k in d["keys"] if k >= 0x120) + sorted(k for k in d["keys"] if k < 0x120)
-    # only raphnet's have a real hat; a Steam Controller's touchpads use the same codes as plain axes
-    hat = d["vendor"] == RAPHNET and {HAT0X, HAT0X + 1} <= d["axes"]
+    # these have a real hat; a Steam Controller's touchpads use the same codes as plain axes
+    hat = d["vendor"] in (RAPHNET, NINTENDO) and {HAT0X, HAT0X + 1} <= d["axes"]
     return joystick, sorted(a for a in d["axes"] if not (hat and a in (HAT0X, HAT0X + 1))), hat
 
 
@@ -152,10 +156,23 @@ def steam_profile(d):
     return found if all(found) else None
 
 
+def switch2_profile(d):
+    """By the letters on it: that's how Batocera hands them to Dolphin. C is Select, because it has none."""
+    names = {"a": "south", "b": "east", "x": "west", "y": "north", "pageup": "l1", "pagedown": "r1", "start": "start", "hotkey": "mode"}
+    keys, axes, hat = order(d)
+    found = [key(d, name, KEY[what]) for name, what in names.items()] + [key(d, "select", 0x132)]
+    for name, code, value in (("joystick1left", X, -1), ("joystick1up", Y, -1), ("joystick2left", RX, -1), ("joystick2up", RY, -1), ("l2", Z, 1), ("r2", RZ, 1)):
+        found.append((name, "axis", axes.index(code), value, code) if code in axes else None)
+    found += [(name, "hat", 0, value, HAT0X) for name, value in (("up", 1), ("right", 2), ("down", 4), ("left", 8))] if hat else [None]
+    return found if all(found) else None
+
+
 def profile(d, kind=None, hotkey=None):
     """The profile for a controller. kind is "N64" or "GC" for an adapter that takes both."""
     if d["vendor"] == VALVE:
         return steam_profile(d)
+    if d["vendor"] == NINTENDO:
+        return switch2_profile(d)
     entry = raphnet_table().get(d["product"])
     if not entry:
         return None
@@ -214,13 +231,7 @@ def differences(entry, wanted):
 
 def driver_for(product):
     """Whether this Linux has a driver for a Steam Controller."""
-    alias = f"v000028DEp{product:08X}"
-    folder = Path(os.environ.get("OMK_MODULES", f"/lib/modules/{os.uname().release}"))
-    for name in ("modules.alias", "modules.builtin.modinfo"):
-        with contextlib.suppress(OSError):
-            if alias.encode() in (folder / name).read_bytes():
-                return True
-    return False
+    return switch2gc.has_driver(f"v{VALVE:08X}p{product:08X}")
 
 
 def usb_products(vendor):
@@ -237,21 +248,23 @@ def scan():
     devices, mine, theirs, table = plugged_in(), read_list(MINE), read_list(THEIRS), raphnet_table()
     groups, awake = {}, set()
     for d in devices:
-        if d["vendor"] not in (RAPHNET, VALVE) or not d["keys"] & set(range(0x120, 0x140)) or not {X, Y} <= d["axes"]:
+        if d["vendor"] not in (RAPHNET, VALVE, NINTENDO) or not d["keys"] & set(range(0x120, 0x140)) or not {X, Y} <= d["axes"]:
             continue                                           # a mouse, a keyboard, motion sensors
         if d["vendor"] == VALVE and d["product"] not in STEAM_OLD | STEAM_NEW:
             continue                                           # a Steam Deck has its own profile
+        if d["vendor"] == NINTENDO and d["product"] != GC2:
+            continue                                           # Batocera knows the others
         groups.setdefault((d["name"], guid(d)), []).append(d)
         awake.add(d["product"])
     found = []
     for same in groups.values():
         d = same[0]
         entry = table.get(d["product"]) if d["vendor"] == RAPHNET else None
-        item = {"device": d, "count": len(same), "family": family(entry["name"]) if entry else "Steam" if d["vendor"] == VALVE else "",
-                "label": ("raphnet " + entry["name"] if entry else (STEAM_OLD | STEAM_NEW).get(d["product"]) or d["name"]), "untried": bool(entry) and not entry["linux"]}
+        item = {"device": d, "count": len(same), "family": family(entry["name"]) if entry else "Steam" if d["vendor"] == VALVE else "Switch 2" if d["vendor"] == NINTENDO else "",
+                "label": ("raphnet " + entry["name"] if entry else GC2_NAME if d["vendor"] == NINTENDO else (STEAM_OLD | STEAM_NEW).get(d["product"]) or d["name"]), "untried": bool(entry) and not entry["linux"]}
         own, system, wanted = entry_for(mine, d), entry_for(theirs, d), profile(d)
         if own is not None:
-            item |= {"state": "ours" if own.get("by") == core.SLUG else "yours", "why": "Set up" if own.get("by") == core.SLUG else "You set this one up yourself"}
+            item |= {"state": "ours" if own.get("by") == core.SLUG else "yours", "why": "Set up" if own.get("by") == core.SLUG else "Another app set this one up" if own.get("by") else "You set this one up yourself"}
             if own.get("by") == core.SLUG and wanted and item["family"] == "Steam" and differences(own, wanted):
                 item |= {"state": "wrong", "why": "This Batocera numbers it differently now"}
             if own.get("by") == core.SLUG and "GC" in item["family"] and numbers(own).get("a", (0, 0))[1] == 7:
@@ -274,6 +287,8 @@ def scan():
                               "why": "The helper is on. Press the Steam button" if on else "This Batocera has no driver for it"})
             else:
                 found.append({"device": None, "label": label, "family": "Steam", "count": 1, "state": "asleep", "why": "Turn it on: press the Steam button"})
+    if switch2gc.saved() and not any(d["vendor"] == NINTENDO and d["product"] == GC2 for d in devices):
+        found.append({"device": None, "label": GC2_NAME, "family": "Switch 2", "count": 1, "state": "asleep", "why": "Paired. Press a button on it to connect"})
     return found
 
 
@@ -305,6 +320,8 @@ def put(d_name, d_guid, new):
 
 
 def undo_put(value):
+    if value["guid"] == guid(switch2gc.WHO) and switch2gc.shared(core.SLUG):
+        return                                                 # another app has the same controller, and needs this
     put(value["name"], value["guid"], ET.fromstring(value["old"]) if value["old"] else None)
 
 
@@ -328,6 +345,8 @@ def set_up(item, kind=None, hotkey=None, n64_players=0):
         put(d["name"], guid(d), element(d, wanted))
         if n64_players:
             this.conf({f"n64.{option}-controller{n}": "n64" for option in N64_OPTIONS for n in range(1, n64_players + 1)})
+    if d["vendor"] == NINTENDO and d["bus"] == 5:
+        service("start")                                       # the same as unplugging it
     return "Set up. Unplug it and plug it back in"
 
 
@@ -344,3 +363,43 @@ def turn_on_helper():
         core.write_atomic(HELPER, b"on\n")
     os.spawnlp(os.P_WAIT, "bash", "bash", str(core.HERE / "service.sh"), "start")
     return "The helper is on. Press the Steam button, then set it up here"
+
+
+# ---------------------------------------------------------------- the GameCube controller for the Switch 2, wireless
+def undo_switch2(value):
+    if value["old"] is None:
+        SWITCH2.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            SWITCH2.parent.rmdir()                             # stays while another app has one paired
+    else:
+        core.write_atomic(SWITCH2, value["old"].encode())
+
+
+core.UNDOERS["switch2"] = undo_switch2
+switch2gc.log = core.log
+
+
+def can_pair():
+    """Whether there's Bluetooth for it, and no driver that makes this unnecessary."""
+    return not switch2gc.has_driver() and switch2gc.adapter() is not None
+
+
+def service(what):
+    os.spawnlp(os.P_WAIT, "bash", "bash", str(core.HERE / "service.sh"), what)
+
+
+def pair_switch2(say, stop):
+    core.check_idle()
+    try:
+        new = switch2gc.add(core.SLUG, *switch2gc.pair(say, stop))
+    except switch2gc.Problem as e:
+        raise core.Problem(str(e)) from None
+    with core.change("GameCube controller (Switch 2), wireless") as this:
+        this.note(do="switch2", value={"old": SWITCH2.read_text() if SWITCH2.exists() else None})
+        core.write_atomic(SWITCH2, new.encode())
+        d = switch2gc.WHO
+        if entry_for(read_list(MINE), d) is None:              # its buttons are known, so that's done right away
+            this.note(do="pad", value={"name": d["name"], "guid": guid(d), "old": None})
+            put(d["name"], guid(d), element(d, profile(d)))
+    service("start")
+    return "It's paired and set up. Press a button on it, and give it a few seconds to connect"
