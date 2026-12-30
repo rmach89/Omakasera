@@ -29,6 +29,9 @@ import drive  # noqa: E402
 import playdisc  # noqa: E402
 import packs  # noqa: E402
 import sony  # noqa: E402
+import arcade  # noqa: E402
+import firmware  # noqa: E402
+import winparts  # noqa: E402
 import images  # noqa: E402
 import tools  # noqa: E402
 import slot2  # noqa: E402
@@ -89,7 +92,7 @@ class App:
         self.toast, self.toast_until = None, 0
         self.found, self.waiting, self.have, self.wiiu, self.past, self.pads = [], [], [], None, [], []
         self.ports, self.packages, self.cias, self.slots = [], [], [], []
-        self.sony, self.xbox, self.big = [], [], []
+        self.sony, self.xbox, self.big, self.loose, self.firmware, self.wingames = [], [], [], [], [], []
         self.hacks, self.saves, self.readers, self.drives, self.gbx, self.direct = [], [], [], [], None, []
         self.stop, self.can_stop = threading.Event(), False
         self.games = {}
@@ -185,7 +188,8 @@ class App:
         self.hacks, self.saves = patches.scan(), saves.scan()
         self.readers, self.drives, self.gbx = carts.scan(), drive.drives(), carts.gbxcart()
         self.direct = playdisc.scan()
-        self.sony = sony.scan()
+        self.sony, self.firmware = sony.scan(), firmware.scan()
+        self.loose, self.wingames = images.xbox_folders(), winparts.games()
         self.xbox, self.big = images.xbox(), images.scan()
         self.past = core.history()
         self.pads = pads.scan()
@@ -313,6 +317,8 @@ class App:
         swap = {"label": helping.SWAP[0], "line": helping.SWAP[1], "help": True, "act": lambda: self.show_steps(*helping.SWAP)}
         for g in self.xbox:
             items.append({"label": g["name"], "line": "A full disc copy, which xemu can't start. This makes it ready", "tag": "Xbox", "warn": True, "act": lambda g=g: self.ask_xbox(g)})
+        for g in self.loose:
+            items.append({"label": g["name"], "line": "Loose files, which xemu can't start. This makes a disc of them", "tag": "Xbox", "warn": True, "act": lambda g=g: self.ask_xbox(g)})
         if self.big:
             items.append({"label": "Save drive space", "line": f"{len(self.big)} disc game{'s' if len(self.big) > 1 else ''}, {core.size_text(sum(g['size'] for g in self.big))} now", "help": True,
                           "act": lambda: self.show("Save drive space", "They become .chd files, which play the same", self.big_items)})
@@ -322,8 +328,8 @@ class App:
         got = {}
 
         def go(keep):
-            self.slowly(lambda say, stop: got.update(text=images.fix_xbox(g, keep, say, stop)), lambda: self.say(got["text"]), "Making it ready...")
-        self.ask("Make it ready for xemu?", f"{g['name']}, {core.size_text(g['size'])}|The new file is usually smaller. Keep the original too, so Undo can bring it back, or delete it to save room? "
+            self.slowly(lambda say, stop: got.update(text=(images.build_xbox if "top" in g else images.fix_xbox)(g, keep, say, stop)), lambda: self.say(got["text"]), "Making it ready...")
+        self.ask("Make it ready for xemu?", f"{g['name']}, {core.size_text(g['size'])}|" + ("It becomes one .iso file" if "top" in g else "The new file is usually smaller") + ". Keep the original too, so Undo can bring it back, or delete it to save room? "
                  "It's only deleted after the new one was checked.", ("Keep it", lambda: go(True)), ("Delete it", lambda: go(False)), ("Cancel", None))
 
     def big_items(self):
@@ -370,12 +376,61 @@ class App:
                           "tag": titles.get(k["system"], k["system"]), "new": k["new"], "act": lambda k=k: self.ask_packages(k)})
         if not items:
             items.append({"label": "Nothing to set up", "line": "Every game Omakasera knows about can be started.", "tick": None})
+        if self.wingames:
+            items.append({"label": "Windows games: parts and saves", "line": "For a game that won't start, or to keep its saves safe", "help": True,
+                          "act": lambda: self.browse("Which game?", [("windows", "Windows")], lambda s: self.wingames, lambda s, g: self.open_windows(g))})
         items.append({"label": "What does it find?", "line": "Where games go, and which ones", "help": True, "act": lambda: self.tell(
             "What it finds", f"Copy a game's whole folder into its system's folder in roms on {SHARE}, then look again.|"
             "DOS, Windows, ScummVM, EasyRPG, PS3 and PS4 folders, Lindbergh|Quake 1 to 3, Doom 3, Half-Life, Duke Nukem 3D, Blood, Shadow Warrior|"
-            "Fallout 1 and 2, Jedi Knight, Medal of Honor, Descent, Keen, Jazz Jackrabbit|Sonic Mania, Sonic 3 A.I.R., Sonic 1, 2 and CD, Theme Hospital, and more")})
+            "Laserdisc games like Dragon's Lair|Fallout 1 and 2, Jedi Knight, Medal of Honor, Descent, Keen, Jazz Jackrabbit|Sonic Mania, Sonic 3 A.I.R., Sonic 1, 2 and CD, Theme Hospital, and more")})
         items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...", True)})
         return items
+
+    def open_windows(self, game):
+        got = {}
+
+        def look():
+            got.update(uses=winparts.uses(game), added=winparts.added(game), saves=winparts.save_folders(game), kept=winparts.kept(game), ready=winparts.bottle(game))
+
+        def items():
+            out = []
+            if not got["ready"]:
+                return [{"label": "Start the game once first", "line": "Batocera makes its Windows then, even if the game itself doesn't start", "tick": None}]
+            for part, title in got["uses"]:
+                there = part in got["added"]
+                out.append({"label": title, "line": "Added" if there else "The game uses this. Batocera's own version of it is often enough", "tag": "PART", "tick": there,
+                            **({} if there else {"act": lambda part=part, title=title: self.ask_part(game, part, title, look)})})
+            if len(got["uses"]) < len(winparts.PARTS):
+                out.append({"label": "Add another part", "line": "If a guide for the game names one", "help": True, "act": lambda: self.show("Which part?", game.stem, lambda: [
+                    {"label": title, "line": part, "act": lambda part=part, title=title: self.ask_part(game, part, title, look)} for part, title, _ in winparts.PARTS if part not in dict(got["uses"])])})
+            if got["kept"]:
+                out.append({"label": "Its saves are kept safe", "line": got["kept"].rsplit("/", 1)[-1] + ", in saves/windows", "tag": "SAVES", "tick": True})
+            for place, size in got["saves"][:8] if not got["kept"] else ():
+                out.append({"label": place.rsplit("/", 1)[-1], "line": f"{core.size_text(size)} in {place.rsplit('/', 2)[-2]}. Choose the one with its saves", "tag": "SAVES",
+                            "act": lambda place=place: self.ask_keep(game, place, look)})
+            if not got["kept"] and not got["saves"]:
+                out.append({"label": "No saves found", "line": "Save in the game once, then look here again. Some games save in their own folder, which is safe already", "tick": None})
+            return out
+        self.job(look, lambda: self.show(game.stem, "Parts of Windows it uses, and where it saves", items), "Looking at the game...")
+
+    def ask_part(self, game, part, title, look):
+        got = {}
+
+        def done():
+            self.back_to(game.stem)
+            self.job(look, None, "One moment...")
+            self.tell(title, got["text"])
+        self.ask(f"Add {title}?", "Batocera's own winetricks downloads it from Microsoft or its maker, only for this game. Back stops it.|"
+                 "Undo can't take it out." + (" If the game gets worse, delete its folder in system/wine-bottles, but move its saves out first." if game.suffix.lower() == ".pc" else ""),
+                 ("Add it", lambda: self.slowly(lambda say, stop: got.update(text=winparts.add(game, part, title, say, stop)), done, f"Adding {title}...")), ("Cancel", None))
+
+    def ask_keep(self, game, place, look):
+        def go():
+            text = winparts.keep_saves(game, place)
+            look()
+            return text
+        self.ask("Keep these saves safe?", f"{place.rsplit('/', 1)[-1]}|They move to saves/windows at the next start, where backups and other versions of Wine find them. The game notices nothing.",
+                 ("Yes", lambda: self.do(go, "One moment...")), ("Cancel", None))
 
     def pick_start(self, p):
         def choose(ops, label):
@@ -821,12 +876,21 @@ class App:
         for s in self.sony:
             items.append({"label": s["label"], "line": (f"Version {s['version']}. " if s["version"] else "") + s["why"], "tag": f"{sony.SYSTEMS[s['system']]} {what[s['kind']]}",
                           "tick": s["state"] == "in", "warn": s["state"] == "bad"})
+        ready = [f for f in self.firmware if f["state"] == "new"]
+        for f in self.firmware:
+            act = (lambda: self.ask_firmware(ready)) if f["state"] == "new" else (lambda f=f: self.tell(f["name"], firmware.HOW[f["kind"]] + f"|Copy it to the bios folder on {SHARE}, then look again.")) if f["state"] == "gone" else None
+            items.append({"label": f["name"], "line": f["line"], "tag": "FIRMWARE", "new": f["state"] == "new", "warn": f["state"] == "gone", "tick": True if f["state"] == "wait" else None, **({"act": act} if act else {})})
         items.append({"label": "Where do they go?", "line": "Folders and how it works", "help": True, "act": lambda: self.tell(
             "Where updates and DLC go", f"In updates_dlc on {SHARE}, each system has a folder: wiiu-content, 3ds-content, ps3-content, ps4-content, psvita-content and psp-content. "
             "Inside are updates and dlc.|Wii U: the folder with code, content and meta in it|3DS: decrypted .cia|PS3 and PS4: .pkg|PS Vita: .zip or .vpk|PSP: the folder with the game's ID as its name, or a zip of it|"
             "Xbox 360 and Switch have managers of their own.")})
         items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         return items
+
+    def ask_firmware(self, ready):
+        got = {}
+        self.ask("Install it?", " and ".join(f["name"] for f in ready) + "|The emulator does this itself. It takes a few minutes, and Undo can't take it out.",
+                 ("Install", lambda: self.slowly(lambda say, stop: got.update(text=firmware.install(ready, say, stop)), lambda: self.tell("Firmware", got["text"]), "Installing...")), ("Cancel", None))
 
     def ask_sony(self, new):
         got = {}
@@ -910,11 +974,39 @@ class App:
 
     def help_items(self):
         items = [{"label": "Send to the developer", "line": "Something is wrong, or you tried something and it works", "go2": True, "act": self.open_report},
-                 {"label": "Why won't this game start?", "line": "Checks a game for the usual causes", "act": self.open_doctor}]
+                 {"label": "Why won't this game start?", "line": "Checks a game for the usual causes", "act": self.open_doctor},
+                 {"label": "Check my arcade games", "line": "Finds the ones that can't start, and why", "act": self.open_arcade}]
         items += [{"label": name, "line": line, "act": lambda t=(name, line, steps): self.show_steps(*t)} for name, line, steps in helping.TOPICS]
         return items + [{"label": f"Omakasera {update.version()}", "line": "github.com/rmach89/Omakasera", "help": True, "act": lambda: self.tell(
             "About", "Omakase means \"I'll leave it to you\". Unofficial, and not made by the Batocera team. Free software, GPL-2.0-or-later. "
             "Controller buttons partly from SDL's community database and Linux's open drivers.")}]
+
+    # ------------------------------------------------------------- arcade games
+    def open_arcade(self):
+        got = {}
+
+        def done():
+            found, fine = got["found"]
+            ready = [g for g in found if g["fix"]]
+
+            def about(g):
+                text = f"{g['path'].name}: {g['name']}|{re.sub(r' ?Choose this to [^.]*[.]', '', g['line'])}"
+                if g["fix"]:
+                    self.ask(g["title"], text, ("Fix it", lambda: self.slowly(lambda say, stop: got.update(text=arcade.fix_all([g])), after, "Fixing...")), ("Cancel", None))
+                else:
+                    self.tell(g["title"], text)
+
+            def after():
+                self.pages.pop()
+                self.tell("Arcade games", got["text"] + ". Undo puts each one back.")
+
+            def items():
+                out = [{"label": f"Fix {len(ready)} game{'s' if len(ready) > 1 else ''}", "line": "The ones that only need a setting, a name or another folder", "go": True,
+                        "act": lambda: self.slowly(lambda say, stop: got.update(text=arcade.fix_all(ready)), after, "Fixing...")}] if ready else []
+                out += [{"label": g["title"], "line": f"{g['name']}. {re.sub(r' ?Choose this to [^.]*[.]', '', g['line'])}", "tag": "Can be fixed" if g["fix"] else "", "warn": g["bad"], "act": lambda g=g: about(g)} for g in found]
+                return out or [{"label": "Every game has what it needs" if fine else "No arcade games to check", "line": "" if fine else "They go in the mame, fbneo or neogeo folder, as .zip", "tick": bool(fine) or None}]
+            self.show("Arcade games", f"{fine} {'is' if fine == 1 else 'are'} fine" + (f", {len(found)} need{'s' if len(found) == 1 else ''} a look" if found else ""), items)
+        self.slowly(lambda say, stop: got.update(found=arcade.look(say, stop)), done, "Reading the lists...")
 
     def show_steps(self, name, line, steps):
         items = []

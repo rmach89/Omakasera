@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Omakasera: folders, settings, the game menu, and the history that makes every change undoable."""
 import contextlib
+import functools
 import fcntl
 import json
 import os
@@ -111,14 +112,26 @@ def game_prefix(system, name):
 
 
 # ---------------------------------------------------------------- systems and folders
+def es_list():
+    """EmulationStation's own list of systems. It's asked for a lot, so it's only read again after it changed."""
+    user = CONFIGS / "emulationstation/es_systems.cfg"
+    file = user if user.exists() else SHARE / "es_systems.cfg"
+    s = file.stat()
+    return _es_list(file, s.st_mtime_ns, s.st_size, s.st_ino)
+
+
+@functools.lru_cache(2)
+def _es_list(file, *_):
+    return ET.parse(file).getroot()
+
+
 def systems():
     """{name: (folder, {extensions})} from EmulationStation's own list."""
-    found, user = {}, CONFIGS / "emulationstation/es_systems.cfg"
-    file = user if user.exists() else SHARE / "es_systems.cfg"
+    found = {}
     try:
-        root = ET.parse(file).getroot()
+        root = es_list()
     except (OSError, ET.ParseError) as e:
-        log(f"{file}: {e}")
+        log(f"es_systems.cfg: {e}")
         raise Problem("The list of game systems couldn't be read.") from None
     for s in root.iter("system"):
         name, path = (s.findtext("name") or "").strip(), (s.findtext("path") or "").strip()
@@ -130,9 +143,8 @@ def systems():
 
 def system_titles():
     """{name: what the menu calls it}."""
-    user = CONFIGS / "emulationstation/es_systems.cfg"
     try:
-        root = ET.parse(user if user.exists() else SHARE / "es_systems.cfg").getroot()
+        root = es_list()
     except (OSError, ET.ParseError):
         return {}
     return {(s.findtext("name") or "").strip(): (s.findtext("fullname") or s.findtext("name") or "").strip() for s in root.iter("system")}
@@ -140,10 +152,8 @@ def system_titles():
 
 def emulators(system):
     """{(emulator, core): whether it's the usual one} that this Batocera has for a system, from EmulationStation's list."""
-    user = CONFIGS / "emulationstation/es_systems.cfg"
-    file = user if user.exists() else SHARE / "es_systems.cfg"
     try:
-        root = ET.parse(file).getroot()
+        root = es_list()
     except (OSError, ET.ParseError):
         return {}
     node = next((s for s in root.iter("system") if (s.findtext("name") or "").strip() == system), None)

@@ -6,7 +6,7 @@
 
 Some things in Batocera take a wiki page, a text editor and a lot of renaming. Omakasera does them from the couch with a controller, shows you what it's about to do, and can undo it.
 
-**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, make original Xbox games start, shrink disc games, add HD texture packs, updates and DLC, play PS1 and PS2 discs from the drive, set up PC games and ports, play fan translations, bring saves over, and set up original controllers.
+**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, find out why arcade games don't start, make original Xbox games start, shrink disc games, add HD texture packs, updates and DLC, play PS1 and PS2 discs from the drive, set up PC games and ports, play fan translations, bring saves over, and set up original controllers.
 
 ![The home screen](images/home.png)
 
@@ -48,9 +48,23 @@ Save **states** stay with the old entries, because they belong to one disc.
 
 ![Multi-disc games](images/discs.png)
 
+### Arcade games that don't start
+
+| The usual way | With Omakasera |
+|---|---|
+| Find out which version of MAME or FinalBurn Neo you have, compare your files with its list on a PC, look up parent games and BIOS files, and put discs in folders with exact names | **Help**, then **Check my arcade games** |
+
+It compares every `.zip` and `.7z` in `mame`, `fbneo` and `neogeo` with what the emulators on your machine ask for. The lists come with Batocera, so nothing is downloaded.
+
+- **It can fix** games that fit another emulator you have, games in the wrong one of those folders, renamed games, and discs (`.chd`) in the wrong place. Undo puts each one back.
+- **It tells you** which `.zip` is missing, such as a parent game or `neogeo.zip`, or that a game was made for another version, and which files differ.
+- It also says when the emulator itself lists a game as not working yet.
+
+Naomi, Atomiswave, Model 2 and Model 3 games aren't checked this way.
+
 ### Original Xbox games that don't start
 
-xemu wants an Xbox disc in its own format, and a full disc copy isn't one. The usual way is `extract-xiso` in a terminal. With Omakasera, choose **Disc games**, then the game. The new `.iso` has the same name and is usually smaller. You choose whether to keep the original for Undo or delete it. xemu also needs `mcpx_1.0.bin` and `Complex_4627.bin` in the `bios` folder.
+xemu wants an Xbox disc in its own format. A full disc copy isn't one, and neither is a folder with `default.xbe` in it. The usual way is `extract-xiso` in a terminal. With Omakasera, choose **Disc games**, then the game. The new `.iso` has the same name, and is usually smaller than a full copy. You choose whether to keep the original for Undo or delete it. xemu also needs `mcpx_1.0.bin` and `Complex_4627.bin` in the `bios` folder.
 
 ### Save drive space
 
@@ -137,6 +151,8 @@ It's the same layout the [Switch add-on](https://github.com/rmach89/switch_bua) 
 - Vita games installed in Vita3K need a `.psvita` file to show up in the list. **PC games & ports** makes it.
 - Xbox 360 and Switch have managers of their own.
 
+**PS3 and PS Vita firmware.** You supply Sony's files (`PS3UPDAT.PUP`, and `PSVUPDAT.PUP` and `PSP2UPDAT.PUP`), in the `bios` folder or with the updates. It finds them, whatever their name, and has the emulator install them. On Batocera 42 and 43, the PS3 one is put in place, and installed when you start a PS3 game. Batocera 44 can also download it by itself.
+
 The PS3 part was tested with Batocera's own tool and a made-up package, the rest with stand-ins. Nobody has tried it with real updates yet.
 
 ### GBA games in DS games
@@ -220,7 +236,7 @@ updates_dlc/saves
 
 ### Why won't this game start?
 
-Under **Help**. It checks one game for missing or damaged files, unfinished copies, disc tracks with the wrong name, file types Batocera doesn't take, an emulator that's gone, a full drive, and missing BIOS files. For those it asks Batocera's own checker.
+Under **Help**. It checks one game for missing or damaged files, unfinished copies, disc tracks with the wrong name, file types Batocera doesn't take, an emulator that's gone, a full drive, and missing BIOS files. Arcade and laserdisc games are compared with what their emulator needs. For those it asks Batocera's own checker.
 
 ### PC games and ports
 
@@ -236,9 +252,12 @@ It recognizes games that were copied in but can't be started yet:
 - **ScummVM**: it asks ScummVM itself which game it is.
 - **Shooters**: Quake 1, 2 and 3 with their mission packs, Doom 3, Half-Life and its expansions, Medal of Honor, Enemy Territory, Dark Forces, Jedi Knight, Blake Stone, Rise of the Triad, and Build engine games such as Duke Nukem 3D, Blood and Shadow Warrior.
 - **Others**: Fallout 1 and 2, Descent, Commander Keen, Jazz Jackrabbit 1 and 2, Theme Hospital, Catacomb, The Ur-Quan Masters, Sonic Mania, Sonic 3 A.I.R., Sonic 1, 2 and CD, EasyRPG and SMBX games.
+- **Laserdisc** games such as Dragon's Lair and Space Ace: the folder, the frame file and the `.zip` get the names and places the emulator wants.
 - **PS3** folders and PSN games you installed in RPCS3, **PS4** folders, and **Lindbergh** games.
 
 You need your own copy of each game. Return to Castle Wolfenstein is only done on Batocera 42, and Tomb Raider and Namco 246/256 not at all.
+
+**Windows games: parts and saves.** Choose a game, and it shows which parts of Windows the game's programs use, like Visual C++ or DirectX 9. If the game doesn't start, add one, and Batocera's own `winetricks` command downloads it for that game only. It also finds the folder the game saves in, and keeps those saves in `/userdata/saves/windows`, so they aren't tied to one version of Wine. The game has to be started once first.
 
 **Batocera's right-click menu.** From Batocera 44, its file manager can turn PS3 and PS4 `.pkg` files into games. Omakasera runs that same tool for you, and can keep the packages, which the menu always deletes. Its DOS and Windows actions need a mouse, so Omakasera makes the same launch file itself.
 
@@ -271,6 +290,7 @@ Every change is written down before it's made. Undo puts them back one at a time
 
 - It adds playlists beside your games, and copies (never moves) saves to the new name.
 - In `batocera.conf`, only the texture options and the settings of games you set up here.
+- For a Windows game, the parts you add to its own Windows, and one line in its `autorun.cmd` for its saves.
 - While a DS game with a GBA cartridge runs, `/usr/bin/melonDS` is a small helper, and melonDS is put back afterwards. A symlink in `system/scripts` does that, and it's only there while a game has a cartridge.
 - While a PS1 or PS2 game runs from a disc, the same goes for DuckStation or PCSX2. The tick adds one file and one name to that system's list.
 - Disc games you shrink or make ready: the new file takes the place of the old one.
@@ -281,7 +301,7 @@ Every change is written down before it's made. Undo puts them back one at a time
 - In EmulationStation's own list of controllers, the profile of a controller you set up here.
 - One entry in Ports and one under F1. Batocera rebuilds that part of the system at every boot, so a small service puts the F1 entry's symlink back and exits. Nothing keeps running, and no overlay is saved.
 
-It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates, to get a texture pack you choose from its maker's page, and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
+It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates, to get a texture pack you choose from its maker's page, to have Batocera's `winetricks` get a part for a Windows game, and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
 
 ## Uninstall
 
@@ -293,7 +313,7 @@ What it set up keeps working. The undo history is kept unless you add `--all` at
 
 ## For developers
 
-`python3 -m pytest tests` runs the tests (they need `pygame` and `pycdlib`; `chdman` and `7z` for two of them). `BATOCERA_SOURCE=` a copy of batocera.linux checks controllers against Batocera's own list, and `OMK_WORKER=` the relay's `worker.js` checks reports. Raising the number in `app/version.txt` on `main` makes a release.
+`python3 -m pytest tests` runs the tests (they need `pygame` and `pycdlib`; `chdman` and `7z` for two of them). `OMK_ARCADE=` a folder with FBNeo's `arcade.dat` and `mame2003-plus.xml` checks arcade games against the real lists and a real MAME. `BATOCERA_SOURCE=` a copy of batocera.linux checks controllers against Batocera's own list, and `OMK_WORKER=` the relay's `worker.js` checks reports. Raising the number in `app/version.txt` on `main` makes a release.
 
 Unofficial, and not affiliated with the Batocera team. GPL-2.0-or-later; the fonts have [their own license](app/font-licenses.txt), and so do [the programs by others that come with it](app/helpers-licenses.txt), FlashGBX and redumper (GPL-3.0).
 

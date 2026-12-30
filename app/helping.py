@@ -7,8 +7,14 @@ TOPICS = (
         "Choose Disc games. What needs fixing has a tick.",
         "Choose Fix. Each set becomes one game in your list.",
         "Tip: save states stay with the old entries, because they belong to one disc.")),
-    ("Make an Xbox game start", "Original Xbox, from a full disc copy", (
-        "Copy the .iso to roms/xbox.",
+    ("Make arcade games start", "The right version, missing files and discs", (
+        "Copy the games to roms/mame, roms/fbneo or roms/neogeo, as .zip. Don't unpack or rename them.",
+        "Under Help, choose Check my arcade games.",
+        "Choose Fix for the ones that only need another emulator, folder or name.",
+        "For the others it says which file is missing, or which version the game must be made for.",
+        "Tip: a game's .chd goes in a folder with the game's name, next to its .zip.")),
+    ("Make an Xbox game start", "Original Xbox, from a full disc copy or loose files", (
+        "Copy the .iso, or the folder with default.xbe in it, to roms/xbox.",
         "Choose Disc games, then the game.",
         "Keep or delete the original. The new file gets the same name.",
         "Tip: xemu also needs mcpx_1.0.bin and Complex_4627.bin in the bios folder.")),
@@ -27,6 +33,12 @@ TOPICS = (
         "If a game has an empty box, choose it and pick the program that starts it.",
         "Choose Set up. Omakasera makes the launch file, and fixes folder names and uppercase files.",
         "Tip: you need your own copy of the game. Batocera's notes suggest the GOG or Steam version for most of them.")),
+    ("Help a Windows game along", "Missing parts and safe saves", (
+        "Start the game once, so Batocera makes its Windows. It doesn't matter if the game stops.",
+        "Choose PC games & ports, then Windows games: parts and saves, then the game.",
+        "The parts it uses are on top. If it doesn't start, add them one at a time and try again.",
+        "Choose the folder with its saves, and they're kept in saves/windows from the next start.",
+        "Tip: parts are downloaded, so this needs the internet.")),
     ("Turn PS3 or PS4 packages into games", "Batocera 44 and newer", (
         "Copy the .pkg files into roms/ps3 or roms/ps4. For PS3, put their .rap files next to them.",
         "Choose PC games & ports, then the packages at the end of the list.",

@@ -8,8 +8,10 @@ import time
 import zipfile
 from pathlib import Path
 
+import arcade
 import core
 import discs
+import laserdisc
 import patches
 
 BIOS = os.environ.get("OMK_BIOS_TOOL", "/usr/bin/batocera-systems")
@@ -184,7 +186,17 @@ def look(system, game, ports=(), progress=lambda text: None):
         say(False, "A BIOS file is another version", f"Batocera doesn't know this one: {', '.join(wrong[:3])}")
     if shutil.disk_usage(core.USERDATA).free < 300_000_000:
         say(True, "The drive is full", "Emulators can't start or save without some free space.")
-    if system in ARCADE and not out:
+    for name, line in laserdisc.problems(system, game) if system in ("daphne", "singe") else ():
+        say(True, name, line)
+    if system in arcade.SYSTEMS and game.is_file() and game.suffix.lower() in arcade.ENDS and not any(o["bad"] for o in out):
+        progress("Comparing with the emulators' lists...")
+        found = arcade.judge(arcade.Lists(), system, game)
+        if found and found["bad"] is not None:
+            say(found["bad"], found["name"], found["line"], found["fix"])
+        sure = found is not None
+    else:
+        sure = False
+    if system in ARCADE and not out and not sure:
         say(False, "Arcade games must match the emulator", "The same game exists in many versions. Try another emulator in the game's advanced options.")
     if last_played() == (system, game):
         lines = [x.strip() for x in LOGS[0].read_text(errors="replace").splitlines() if WORRY.search(x)] if LOGS[0].is_file() else []

@@ -8,7 +8,8 @@ from pathlib import Path
 CODE = {"pcsx2_texture_replacements": "PS2 texture option", "hires_textures": "GameCube and Wii texture option", "GamePaths": "Cemu's folder list",
         "-controller": "N64 layout option", "mupen64plus_LoadHiResTextures": "N64 texture option", "mesen_hdpacks": "NES texture option",
         "azahar_custom_textures": "3DS texture option", "duckstation_custom_textures": "PS1 texture option", "SaveFilePath": "melonDS's save folder",
-        "/usr/bin/azahar": "Azahar", "/userdata/system/configs/ppsspp/PSP": "PPSSPP's folder", "/usr/bin/melonDS": "melonDS", "/usr/bin/duckstation-qt": "DuckStation", "/usr/pcsx2/bin/pcsx2-qt": "PCSX2", "gameStart": "scripts around games", "chdman": "chdman", "'Textures'|\"Textures\"": "PCSX2's texture folder"}
+        "/usr/bin/azahar": "Azahar", "/userdata/system/configs/ppsspp/PSP": "PPSSPP's folder", "/usr/bin/melonDS": "melonDS", "/usr/bin/duckstation-qt": "DuckStation", "/usr/pcsx2/bin/pcsx2-qt": "PCSX2", "gameStart": "scripts around games", "Arcade only|dats/*": "FBNeo's list of games", "mame2003-plus.xml.gz": "MAME 2003-Plus' list of games",
+        "TARGET_DIR)/usr/bin/mame/mame": "MAME", "/usr/bin/hypseus|'hypseus'": "Hypseus", "PS3UPDAT.PUP": "the place of the PS3 firmware", "chdman": "chdman", "'Textures'|\"Textures\"": "PCSX2's texture folder"}
 
 
 def main(root):
@@ -24,6 +25,9 @@ def main(root):
                        ("package/batocera/emulationstation/batocera-emulationstation/controllers/es_input.cfg", "the list of controllers")):
         if not (root / path).exists():
             missing.append(what)
+    wine = next(root.glob("package/batocera/*/batocera-wine/batocera-wine"), None)
+    script = wine.read_text() if wine else ""
+    missing += [f"{what} in batocera-wine" for what in ('"tricks"', '"SAVEDIR"', "wine-bottles", "autorun.cmd") if what not in script]
     number = re.search(r"BATOCERA_SYSTEM_VERSION\s*=\s*(\d+)", (root / "package/batocera/core/batocera-system/batocera-system.mk").read_text())
     if number and int(number[1]) >= 44:
         for name, parts in (("ps3.toolbox", ("def unsquashfs(", "def build_dev_hdd0(", "def create_squashfs(", "def scan_groups(")),

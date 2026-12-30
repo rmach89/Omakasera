@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import core
+import laserdisc
 
 TOOLBOX = Path(os.environ.get("OMK_TOOLBOX", "/usr/share/file-manager/actions/toolbox"))   # what the right-click menu runs
 PSN = core.CONFIGS / "rpcs3/dev_hdd0/game"
@@ -148,7 +149,8 @@ def scan():
             found += by_rule(name, r, tree(name))
     for name, look in (("scummvm", scummvm), ("halflife", half_life), ("xash3d_fwgs", half_life), ("eduke32", build), ("raze", build),
                        ("easyrpg", easyrpg), ("thextech", thextech), ("sonicretro", sonic), ("uqm", uqm), ("cannonball", cannonball),
-                       ("lindbergh", lindbergh), ("ps3", ps3), ("ps4", ps4), ("psvita", psvita), ("dos", dos), ("windows", windows)):
+                       ("lindbergh", lindbergh), ("ps3", ps3), ("ps4", ps4), ("psvita", psvita), ("dos", dos), ("windows", windows),
+                       ("daphne", lambda s, t: laserdisc.daphne(s, t.root, item)), ("singe", lambda s, t: laserdisc.singe(s, t.root, item))):
         if there(name):
             try:
                 found += look(name, tree(name))

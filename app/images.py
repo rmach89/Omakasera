@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Disc images: makes full copies of original Xbox discs start in xemu, and shrinks CD and DVD games to .chd with the chdman
+"""Disc images: makes full copies of original Xbox discs, and Xbox games that are loose files, start in xemu, and shrinks CD and DVD games to .chd with the chdman
 that comes with Batocera. An original is only deleted once its copy has been read back and holds exactly the same."""
 import contextlib
 import hashlib
@@ -125,6 +125,120 @@ def fix_xbox(game, keep, say, stop):
             new.replace(path)
     finally:
         new.unlink(missing_ok=True)
+    return f"{game['name']} can be played now"
+
+
+def xbox_folders():
+    """[{"path", "name", "size"}] of games that are loose files, which xemu can't start."""
+    here, out = core.systems(), []
+    root = here["xbox"][0] if "xbox" in here else None
+    for d in sorted(root.iterdir()) if root and root.is_dir() else ():
+        spots = [d, *(x for x in sorted(d.iterdir()) if x.is_dir())] if d.is_dir() and not d.is_symlink() and not d.name.startswith(".") else []
+        if home := next((x for x in spots if any(f.name.lower() == "default.xbe" for f in x.iterdir())), None):
+            if not (root / f"{d.name}.iso").exists():
+                out.append({"path": str(home), "top": str(d), "name": core.nice(d.name), "size": sum(f.stat().st_size for f in home.rglob("*") if f.is_file())})
+    return out
+
+
+def lay_out(folder, sector):
+    """Give every file its place on the disc: ((sector, size) of the folder's table, [(sector, bytes or file)], the next free sector)."""
+    pieces, rows = [], []
+    for p in sorted(folder.iterdir(), key=lambda p: p.name.upper()):
+        name = p.name.encode("latin-1", "replace")
+        if len(name) > 42 or p.is_symlink():
+            raise core.Problem(f"{p.name} can't be on an Xbox disc, so nothing was made.")
+        rows.append((p, name))
+    if not rows:
+        return (sector, SECTOR), [(sector, b"\xff" * SECTOR)], sector + 1
+    order = shape(0, len(rows))
+    # the console starts at the first entry, so that one has to be the middle of the tree
+    where, at = {}, 0
+    for row, _, _ in order:                                    # an entry never runs over the end of a sector
+        n = -(-(14 + len(rows[row][1])) // 4) * 4
+        if at // SECTOR != (at + n - 1) // SECTOR:
+            at = -(-at // SECTOR) * SECTOR
+        where[row], at = at, at + n
+    size = -(-at // SECTOR) * SECTOR
+    if size > 0xFFFF * 4:
+        raise core.Problem(f"There are too many files in {folder.name} for an Xbox disc.")
+    table, free = bytearray(b"\xff" * size), sector + size // SECTOR
+    for row, left, right in order:
+        p, name = rows[row]
+        if p.is_dir():
+            (start, length), more, free = lay_out(p, free)
+            pieces += more
+        else:
+            start, length = free, p.stat().st_size
+            if length >= 1 << 32:
+                raise core.Problem(f"{p.name} is too big for an Xbox disc.")
+            pieces.append((start, p))
+            start, free = (start if length else 0), free + -(-length // SECTOR)
+        entry_ = b"".join(n.to_bytes(k, "little") for n, k in ((where[left] // 4 if left is not None else 0, 2), (where[right] // 4 if right is not None else 0, 2), (start, 4), (length, 4),
+                                                               (0x10 if p.is_dir() else 0x20, 1), (len(name), 1))) + name
+        table[where[row]:where[row] + len(entry_)] = entry_
+    return (sector, size), [(sector, bytes(table)), *pieces], free
+
+
+def shape(first, end):
+    """A balanced tree of the sorted entries first to end, the middle one first: [(entry, left, right)]."""
+    if first >= end:
+        return []
+    mid = (first + end) // 2
+    return [(mid, (first + mid) // 2 if first < mid else None, (mid + 1 + end) // 2 if mid + 1 < end else None), *shape(first, mid), *shape(mid + 1, end)]
+
+
+def build_xbox(game, keep, say, stop):
+    """Make a disc of loose files. The files are only deleted once the disc has been read back."""
+    core.check_idle()
+    folder, top = Path(game["path"]), Path(game["top"])
+    final = top.with_name(f"{top.name}.iso")
+    new = top.with_name(f".{core.SLUG}.iso")
+    if shutil.disk_usage(top.parent).free < game["size"] + (300 << 20):
+        raise core.Problem(f"There isn't enough room. This needs {core.size_text(game['size'])} free.")
+    (root, size), pieces, end = lay_out(folder, 33)
+    total, sums_ = max(1, sum(p.stat().st_size for _, p in pieces if isinstance(p, Path))), {}
+    try:
+        with new.open("w+b") as out:
+            out.seek(32 * SECTOR)
+            out.write((MAGIC + root.to_bytes(4, "little") + size.to_bytes(4, "little")).ljust(SECTOR - 20, b"\0") + MAGIC)
+            for reading, words in ((False, "Making the disc..."), (True, "Checking it...")):
+                done = 0
+                for at, what in pieces:
+                    out.seek(at * SECTOR)
+                    if isinstance(what, bytes):
+                        if reading and out.read(len(what)) != what:
+                            raise core.Problem("The disc didn't come out right, so nothing was changed.")
+                        reading or out.write(what)
+                        continue
+                    left, got = what.stat().st_size, hashlib.sha1()
+                    with contextlib.ExitStack() as stack:
+                        source = out if reading else stack.enter_context(what.open("rb"))
+                        while left:
+                            if stop.is_set():
+                                raise core.Problem("Stopped. Nothing was changed.")
+                            data = source.read(min(PIECE, left))
+                            if not data:
+                                raise core.Problem(f"{what.name} couldn't be read, so nothing was changed.")
+                            got.update(data)
+                            reading or out.write(data)
+                            left, done = left - len(data), done + len(data)
+                            say(f"{words} {done * 100 // total}%")
+                    if sums_.setdefault(what, got.digest()) != got.digest():
+                        raise core.Problem("The disc didn't come out right, so nothing was changed.")
+                if not reading:
+                    out.truncate(-(-end // 32) * 32 * SECTOR)
+                    out.flush()
+                    os.fsync(out.fileno())
+        with core.change(f"Xbox: {game['name']}") if keep else contextlib.nullcontext() as this:
+            if keep:
+                this.keep(top)
+                this.tree(final)
+            new.replace(final)
+    finally:
+        new.unlink(missing_ok=True)
+    if not keep:
+        shutil.rmtree(top)
+    core.menu_call("/reloadgames")
     return f"{game['name']} can be played now"
 
 
