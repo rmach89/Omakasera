@@ -6,7 +6,7 @@
 
 Some things in Batocera take a wiki page, a text editor and a lot of renaming. Omakasera does them from the couch with a controller, shows you what it's about to do, and can undo it.
 
-**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, find out why arcade games don't start, make original Xbox games start, shrink disc games, add HD texture packs, updates and DLC, play PS1 and PS2 discs from the drive, set up PC games and ports, play fan translations, bring saves over, and set up original controllers.
+**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, find out why arcade games don't start, make original Xbox games start, shrink disc games, add HD texture packs, updates and DLC, play PS1 and PS2 discs from the drive, set up PC games and ports, play fan translations, bring saves over, and set up original controllers and Nintendo's wireless GameCube one for the Switch 2.
 
 ![The home screen](images/home.png)
 
@@ -310,6 +310,7 @@ Every change is written down before it's made. Undo puts them back one at a time
 - Launch files, and folders and files that were moved or renamed for a PC game or port.
 - In Cemu's settings, one extra game folder.
 - In EmulationStation's own list of controllers, the profile of a controller you set up here.
+- In `system/configs/switch2-gamecube`, which wireless GameCube controllers you paired.
 - One entry in Ports and one under F1. Batocera rebuilds that part of the system at every boot, so a small service puts the F1 entry's symlink back and exits. Nothing keeps running except a controller helper you turned on, and no overlay is saved.
 
 It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates, to get a texture pack you choose from its maker's page, to have Batocera's `winetricks` get a part for a Windows game, and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
