@@ -56,7 +56,7 @@ Save **states** stay with the old entries, because they belong to one disc.
 
 It compares every `.zip` and `.7z` in `mame`, `fbneo` and `neogeo` with what the emulators on your machine ask for. The lists come with Batocera, so nothing is downloaded.
 
-- **It can fix** games that fit another emulator you have, games in the wrong one of those folders, renamed games, and discs (`.chd`) in the wrong place. When games would go to another drive, it asks first and says how much room they take. Undo puts each one back.
+- **It can fix** games that fit another emulator you have, games in the wrong one of those folders, renamed games, and discs (`.chd`) in the wrong place. Games on another drive stay on it: Omakasera shows you which folder it will make there and link into `roms`, then does it. When it can't, it asks first and says how much room they take on the other drive. Undo puts each one back.
 - **It tells you** which `.zip` is missing, such as a parent game or `neogeo.zip`, or that a game was made for another version, and which files differ.
 - It also says when the emulator itself lists a game as not working yet.
 
@@ -386,7 +386,7 @@ Every change is written down before it's made. Undo puts them back one at a time
 
 Keep your games, updates, DLC and texture packs wherever you like and link them into Batocera's folders, or don't: it works the same. You can link a whole folder, like `updates_dlc/wiiu-content/dlc` or `roms/ps4/DLC`, or one game or file at a time.
 
-- What's on another drive stays there. When something belongs in another folder, Omakasera puts a link there instead of filling your main drive. For arcade games it asks first.
+- What's on another drive stays there. When something belongs in another folder, Omakasera puts a link there instead of filling your main drive. Arcade games are moved to a folder on their own drive, which it links for you.
 - An update that becomes part of a linked PS3 or PS4 game goes on the game's own drive, and the link stays.
 - What Undo may need is put aside on the drive it was on, in `.omakasera-kept`.
 - **Save drive space** leaves out disc games that are links themselves, because it deletes the original. In a linked folder it works as usual.

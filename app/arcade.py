@@ -59,7 +59,7 @@ class Lists:
     """The lists, each read when it's first needed, and what's in every archive that was looked at."""
 
     def __init__(self, stop=None):
-        self.stop, self.lists, self.archives, self.checked, self.discs = stop, {}, {}, {}, {}
+        self.stop, self.lists, self.archives, self.checked, self.discs, self.homes = stop, {}, {}, {}, {}, {}
 
     def list(self, kind):
         if kind not in self.lists:
@@ -91,6 +91,13 @@ class Lists:
         if kind == "mame":
             self.ask_mame([name])
         return (self.lists["mame"] if kind == "mame" else self.list(kind)).get(name)
+
+    def home(self, other, folder, system, home):
+        """One new folder per drive for all the games on it, each with a link of its own."""
+        key = other, home.stat().st_dev
+        if key not in self.homes:
+            self.homes[key] = new_home(other, folder, system, home, {p["link"] for p in self.homes.values() if p})
+        return self.homes[key]
 
     def archive(self, path):
         """{checksum: name} and the names in an archive, or None when it can't be read."""
@@ -364,26 +371,31 @@ def elsewhere(lists, system, game):
         there = core.systems().get(other)
         if other == system or not there or not there[0].is_dir():
             continue
-        place = nearest(there[0], home)
+        place, plan = nearest(there[0], home), None
+        if not game.is_symlink() and place.stat().st_dev != game.stat().st_dev and (plan := lists.home(other, there[0], core.systems()[system][0], home)):
+            place = Path(plan["link"])
         if (copy := next((p for p in dict.fromkeys((place / game.name, there[0] / game.name)) if p.is_file()), None)) and copy.samefile(game):
             continue
         for kind, pair in sorted(choices(other).items(), key=lambda c: c[1] != core.emulator_of(other)):
-            r = check(lists, kind, game.stem, place, (home,))
+            near = (home, there[0]) if plan else (home,)       # what's in the folder on the main drive counts too, and comes along
+            r = check(lists, kind, game.stem, place, near)
             if r["state"] != "good" or r["poor"]:
                 continue
             if copy:
                 return {"bad": True, "name": f"You have it in the {other} folder", "line": f"It starts there, in {label(kind)}. It can't start from here, so this copy isn't needed.", "fix": None, "how": "twice"}
 
-            def along(kind=kind, folder=place):
+            def along(kind=kind, folder=place, near=near):
                 """Its parent, BIOS and parts, as far as they're next to it and not there yet."""
                 needs = [*chain(lists, kind, game.stem)[1:], *(parts(lists, game.stem) if kind == "mame" else ())]
-                return [path for n in needs if (path := find(n, (home,))) and not find(n, folders(kind, folder))]
+                return [path for n in needs if (path := find(n, near)) and not find(n, folders(kind, folder))]
 
-            def go(kind=kind, pair=pair, folder=place, other=other, along=along):
+            def go(kind=kind, pair=pair, folder=place, other=other, along=along, plan=plan):
                 core.check_idle()
-                if game.stat().st_dev != folder.stat().st_dev and shutil.disk_usage(folder).free < sum(p.stat().st_size for p in (game, *along()) if not p.is_symlink()) + (1 << 30):
+                if not plan and game.stat().st_dev != folder.stat().st_dev and shutil.disk_usage(folder).free < sum(p.stat().st_size for p in (game, *along()) if not p.is_symlink()) + (1 << 30):
                     raise core.Problem(f"There isn't enough room on the drive with the {other} folder.")
                 with core.change(f"To {other}: {game.stem}") as this:
+                    if plan:
+                        make_home(this, plan)
                     target = folder / game.name
                     this.move(game, target)
                     for path in along():
@@ -393,8 +405,8 @@ def elsewhere(lists, system, game):
                         this.conf({f"{prefix}.emulator": pair[0], f"{prefix}.core": pair[1]})
                 core.menu_call("/reloadgames")
                 return f"It's in your {core.system_titles().get(other, other)} games now"
-            return {"bad": True, "name": f"It belongs in the {other} folder", "line": f"It fits {label(kind)}. Choose this to move it there.", "fix": go, "how": "folder",
-                    "far": {"system": other, "to": place, "files": [game, *along()]} if not game.is_symlink() and game.stat().st_dev != place.stat().st_dev else None}
+            return {"bad": True, "name": f"It belongs in the {other} folder", "line": f"It fits {label(kind)}. Choose this to move it there.", "fix": go, "how": "folder", "home": plan, "after": len(chain(lists, kind, game.stem)),
+                    "far": {"system": other, "to": place, "files": [game, *along()]} if not plan and not game.is_symlink() and game.stat().st_dev != place.stat().st_dev else None}
     return None
 
 
@@ -404,6 +416,61 @@ def nearest(folder, home):
     if folder.stat().st_dev == drive:
         return folder
     return next((p for p in sorted(folder.iterdir()) if p.is_symlink() and p.is_dir() and p.stat().st_dev == drive), folder)
+
+
+def new_home(other, folder, system, home, taken=()):
+    """A folder for these games on their own drive, and the link to it that goes in the other system's folder, when there's none yet:
+    {"system", "folder", "link", "made"}. None for games on the main drive, and when that can't be done there."""
+    drive = home.stat().st_dev
+    if drive == core.drive(core.USERDATA):
+        return None
+    # next to the folder the games are in, as far up as it's on that drive
+    top = next(core.real(p) for p in reversed([home, *home.parents]) if (p == system or p.is_relative_to(system)) and p.stat().st_dev == drive)
+    if core.drive(top.parent) != drive or not os.access(top.parent, os.W_OK) or not os.access(folder, os.W_OK):
+        return None
+    names = [other, *(f"{other}-{n}" for n in range(2, 100))]
+    new = next((p for n in names if not os.path.lexists(p := top.parent / n) or p.is_dir() and not p.is_symlink() and not any(p.iterdir())), None)
+    root = top.parent
+    while root != root.parent and core.drive(root.parent) == drive:
+        root = root.parent
+    label_ = root.name.strip(".") or "drive"
+    label_ = f"{label_} drive" if label_.lower() in ("images", "videos", "manuals", "media", "downloaded_images") else label_
+    link = next((p for n in (label_, *(f"{label_}-{n}" for n in range(2, 100))) if not os.path.lexists(p := folder / n) and str(p) not in taken), None)
+    return {"system": other, "folder": str(new), "link": str(link), "made": not new.exists()} if new and link else None
+
+
+def make_home(this, plan):
+    """Every game that goes there notes it, so the folder and its link go away with the last one that's undone."""
+    folder, link = Path(plan["folder"]), Path(plan["link"])
+    this.note(do="arcade", value=plan)
+    folder.mkdir(exist_ok=True)
+    if not link.is_symlink():
+        link.symlink_to(folder)
+
+
+def _undo_home(plan):
+    folder, link = Path(plan["folder"]), Path(plan["link"])
+    if folder.is_dir() and any(folder.iterdir()):
+        return
+    if link.is_symlink() and core.real(link) == core.real(folder):
+        link.unlink()
+    if plan["made"] and folder.is_dir():
+        folder.rmdir()
+
+
+core.UNDOERS["arcade"] = _undo_home
+
+
+def staying(found):
+    """What to say about games that get a new folder on their own drive. None when there are none."""
+    plans = [g["home"] for g in found if g.get("home")]
+    lines = []
+    for folder in dict.fromkeys(p["folder"] for p in plans):
+        some = [p for p in plans if p["folder"] == folder]
+        n = len(some)
+        lines.append(f"{n} game{'s move' if n > 1 else ' moves'} to {folder}, on the drive {'they are' if n > 1 else 'it is'} on now. "
+                     f"Omakasera makes that folder if needed and links it into roms/{some[0]['system']}, so nothing goes to your main drive.")
+    return "|".join(lines) or None
 
 
 def leaving(found):
@@ -455,7 +522,7 @@ def look(say, stop):
 def fix_all(found):
     """Everything that can be fixed without a new file, one undoable step each. Returns a line about it."""
     done, trouble = 0, []
-    for g in found:
+    for g in sorted(found, key=lambda g: g.get("after", 0)):   # a parent game before the ones that need it, or it's there twice
         try:
             g["fix"]()
             done += 1
