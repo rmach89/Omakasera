@@ -137,7 +137,7 @@ REAL = {"BK Reloaded": ("bk-reloaded-v0.2.1-gliden64-png-hd.zip", "bk-reloaded-v
 BANANA = {"Lylat Reloaded": ("lylat_reloaded_2019_legacy_and_lang.rar", ""), "Shadow the Hedgehog HD": ("shadow_the_hedgehog_hd.zip", ""),
           "Sonic Heroes AI HD": ("sonic_heroes_ai_hd_textures_dds_.7z", ""), "Super Paper Mario HD": ("r8pp01_razius_ai_7c008.rar", "r8pp01_ai_10e9b.rar"),
           "Sonic Unleashed HD Overhaul": ("hd_overhaul_9240f.7z", ""), "Faithful UHD Fortune Street": ("faithful_uhd_fortune_street_v3.zip", ""),
-          "Elebits HD": ("elebits_hd_texture_pack_01_f4016.zip", ""), "Haunting Ground HD Remaster": ("slus-21075.7z", ""),
+          "Haunting Ground HD Remaster": ("slus-21075.7z", ""),
           "Creature from the Krusty Krab HD": ("spongebob_-_creature_from_the_krusty_krab_hd_texture_pack_v10_.zip", "installation-settings_readme.zip"),
           "GTA Vice City Stories HD": ("slus-21590.zip", ""), "Persona 2: Innocent Sin HD UI": ("ulus10584.zip", ""),
           "Persona 2: Eternal Punishment HD": ("uljm06081_eb645.rar", "red_eyed_shadows.rar"),
@@ -250,6 +250,15 @@ def test_gamecube_and_wii_packs(tmp_path, monkeypatch):
     assert one("Super Mario Sunshine UHD")["have"] and one("MKWii Reloaded")["have"]
     assert "gamecube.hires_textures=1" in core.CONF.read_text() and "wii.hires_textures=1" in core.CONF.read_text()
     assert not list(core.content_folder("gamecube", "textures").iterdir())
+
+
+def test_extras_next_to_the_pack_stay_out(tmp_path, monkeypatch):
+    """Shadow the Hedgehog comes with other colors in a second folder, for the same textures."""
+    disc("Shadow (USA).iso", "gamecube", "GUPE8P")
+    name = "tex1_64x64_3f21b963cd4409bf_5.dds"
+    data = make_zip(tmp_path / "x.zip", [f"GUP/Shadow/{name}", "GUP/HUD/tex1_8x8_ab4bb41c505855fa_14.dds", f"Optional Shadow Colors/Red/{name}"]).read_bytes()
+    assert "in and on" in bring(monkeypatch, "Shadow the Hedgehog HD", "shadow_the_hedgehog_hd.zip", data)
+    assert set(tree(textures.emulator_folder("gamecube"))) == {f"GUP/Shadow/{name}", "GUP/HUD/tex1_8x8_ab4bb41c505855fa_14.dds"}
 
 
 def test_a_disc_that_already_has_a_pack():

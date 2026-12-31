@@ -42,7 +42,6 @@ MADE = (("SM64 Reloaded", "GhostlyDark", "n64", "SUPER MARIO 64", "GhostlyDark/S
         ("Super Paper Mario HD", "Sup3rBosseur", "wii", "R8PP01", 538043, r"^r8pp01_razius_ai\w*\.rar"),
         ("Sonic Unleashed HD Overhaul", "GabiShy", "wii", "RSVE8P", 361737, r"^hd_overhaul\w*\.7z"),
         ("Faithful UHD Fortune Street", "ItsPancho8", "wii", "ST7", 691121, r"^faithful_uhd_fortune_street\w*\.zip"),
-        ("Elebits HD", "AwesomeMega8921", "wii", "RELEA4", 399249, r"^elebits_hd_texture_pack\w*\.zip"),
         ("Bloody Roar 4 HD", "MESKH4H4", "ps2", "SLUS-20795", "MESKH4H4/Bloody-Roar-4", MESK),
         ("InuYasha: Feudal Combat HD", "MESKH4H4", "ps2", "SLUS-21193", "MESKH4H4/InuYasha-Feudal-Combat", MESK),
         ("Galactic Wrestling HD", "MESKH4H4", "ps2", "SLUS-20822", "MESKH4H4/Galactic-Wrestling-Featuring-Ultimate-Muscle", MESK),
@@ -201,8 +200,11 @@ def bring(offer, found, say, stop):
         fetch(found, part, say, stop)
         say("Looking inside...")
         inside = textures.look(offer["system"], part, [offer["id"]])
-        # these packs are for one game, so where the textures start says more than what the maker called the folders
-        where = inside and (inside["games"].get(offer["id"]) if offer["system"] == "n64" else inside["root"])
+        # these packs are for one game, so where the textures start says more than what the maker called the folders, unless there
+        # are more textures next to the game's own folder: those are extras to choose from
+        where, own = inside and inside["root"], inside and inside["games"].get(offer["id"])
+        if offer["system"] == "n64" or own and not f"{where}/".startswith(f"{own}/"):
+            where = own
         if where is None:
             raise core.Problem("The pack isn't put together the way Omakasera knows, so nothing was changed.")
         pack = inside | {"system": offer["system"], "path": str(part), "titles": {offer["id"]: offer["game"]}}

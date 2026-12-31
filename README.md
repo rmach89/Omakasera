@@ -123,7 +123,6 @@ For some games, Omakasera can fetch a pack for you: choose **HD texture packs**,
 | [Super Paper Mario HD](https://gamebanana.com/mods/538043) | Sup3rBosseur | Wii | Super Paper Mario (Europe) | CC BY-NC-ND 4.0 |
 | [Sonic Unleashed HD Overhaul](https://gamebanana.com/mods/361737) | GabiShy | Wii | Sonic Unleashed (USA), not finished yet | CC BY-NC-ND 4.0 |
 | [Faithful UHD Fortune Street](https://gamebanana.com/mods/691121) | ItsPancho8 | Wii | Fortune Street | CC BY-NC-ND 4.0 |
-| [Elebits HD](https://gamebanana.com/mods/399249) | AwesomeMega8921 | Wii | Elebits (USA), first version | CC BY-NC-ND 4.0 |
 | [Bloody Roar 4 HD](https://github.com/MESKH4H4/Bloody-Roar-4) | MESKH4H4 | PS2 | Bloody Roar 4 (USA) | None stated |
 | [InuYasha: Feudal Combat HD](https://github.com/MESKH4H4/InuYasha-Feudal-Combat) | MESKH4H4 | PS2 | InuYasha: Feudal Combat (USA) | None stated |
 | [Galactic Wrestling HD](https://github.com/MESKH4H4/Galactic-Wrestling-Featuring-Ultimate-Muscle) | MESKH4H4 | PS2 | Galactic Wrestling (USA) | None stated |
