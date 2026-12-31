@@ -191,7 +191,7 @@ def test_linked_saves_stay_links(quest, other):  # noqa: F811
 def test_not_while_a_game_runs(quest, monkeypatch):
     put(S / "duckstation/memcards/Quest_1.mcd", card("BASLUS-00001Q"))
     one, before = only(), tree(S)
-    monkeypatch.setattr(core, "menu_call", lambda *a, **k: 200)
+    monkeypatch.setattr(core, "menu_read", lambda *a, **k: (200, b"{}"))
     with pytest.raises(core.Problem):
         moves.use(one)
     assert tree(S) == before and not json.loads(moves.SEEN.read_text() if moves.SEEN.exists() else "{}")

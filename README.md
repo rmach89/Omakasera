@@ -253,6 +253,23 @@ You changed a game's emulator and your progress is gone? It's still where the ol
 
 Tested on a real Batocera with made-up saves, and by reading the emulators' source. No real emulator has loaded a copied save there yet.
 
+### The same game twice
+
+| The usual way | With Omakasera |
+|---|---|
+| Open the options of every extra copy, one at a time, and turn on **Hidden** | **Your own games**, then **The same game twice**, then **Hide** |
+
+For when you have the USA and the Japan version of a game, or an older and a newer one. One stays in your list. It's only there when you have such games.
+
+- **Nothing is deleted, moved or renamed.** It's Batocera's own hidden mark. Undo takes it away again, and **Show hidden files** in Batocera's menu shows them for a while.
+- It keeps the country that goes with Batocera's language, and of that one the newest version. You can choose USA, Europe or Japan first, or pick another version for a game.
+- Favorites are never hidden, and the version you played stays. So does every disc of the version it keeps.
+- Hacks, translations, betas and other special versions count as games of their own. When it can't tell which is better, both stay.
+- No tick means it isn't sure: a name without a country, another folder, another title in another country, or more than one that you played.
+- It goes by the file names, such as `Game (USA).sfc`. Arcade games are left out. Batocera 45 can group those itself.
+
+Tested with made-up games, and with the real game menu of Batocera 42 and 44 on a PC. Nobody has tried it on a real Batocera with a real collection yet.
+
 ### Why won't this game start?
 
 Under **Help**. It checks one game for missing or damaged files, unfinished copies, disc tracks with the wrong name, file types Batocera doesn't take, an emulator that's gone, a full drive, and missing BIOS files. Arcade and laserdisc games are compared with what their emulator needs. For those it asks Batocera's own checker.
@@ -335,6 +352,7 @@ Keep your games, updates, DLC and texture packs wherever you like and link them 
 - While a PS1 or PS2 game runs from a disc, the same goes for DuckStation or PCSX2. The tick adds one file and one name to that system's list.
 - Disc games you shrink or make ready: the new file takes the place of the old one.
 - In the N64 emulator's settings, whether HD textures are on.
+- In Batocera's game lists, the hidden mark of the versions you hide.
 - Patched copies of games, games you copy from your cartridges and discs, and saves you bring over or copy from one emulator to another.
 - Launch files, and folders and files that were moved or renamed for a PC game or port.
 - In Cemu's settings, one extra game folder.

@@ -3,6 +3,7 @@
 """Looks in a copy of batocera.linux for every name the app relies on. usage: check_batocera.py /path/to/batocera.linux"""
 import re
 import sys
+import urllib.request
 from pathlib import Path
 
 CODE = {"pcsx2_texture_replacements": "PS2 texture option", "hires_textures": "GameCube and Wii texture option", "GamePaths": "Cemu's folder list",
@@ -12,6 +13,19 @@ CODE = {"pcsx2_texture_replacements": "PS2 texture option", "hires_textures": "G
        
         "/usr/bin/azahar": "Azahar", "/userdata/system/configs/ppsspp/PSP": "PPSSPP's folder", "/usr/bin/melonDS": "melonDS", "/usr/bin/duckstation-qt": "DuckStation", "/usr/pcsx2/bin/pcsx2-qt": "PCSX2", "gameStart": "scripts around games", "Arcade only|dats/*": "FBNeo's list of games", "mame2003-plus.xml.gz": "MAME 2003-Plus' list of games",
         "TARGET_DIR)/usr/bin/mame/mame": "MAME", "/usr/bin/hypseus|'hypseus'": "Hypseus", "PS3UPDAT.PUP": "the place of the PS3 firmware", "chdman": "chdman", "'Textures'|\"Textures\"": "PCSX2's texture folder"}
+
+
+MENU = "https://raw.githubusercontent.com/batocera-linux/batocera-emulationstation"
+
+
+def menu(root):
+    """What hiding other versions of a game asks of EmulationStation, in the version this Batocera has."""
+    text = (root / "package/batocera/emulationstation/batocera-emulationstation/batocera-emulationstation.mk").read_text()
+    version = re.search(r"^BATOCERA_EMULATIONSTATION_VERSION\s*=\s*(\w+)", text, re.M)[1]
+    for path, names in (("services/HttpServerThread.cpp", ("/addgames/", "/systems/(/?.*)/games)", "/runningGame")), ("MetaData.cpp", ('"hidden"',)), ("FileData.cpp", ('MetaDataId::Hidden) == "true"',))):
+        with urllib.request.urlopen(f"{MENU}/{version}/es-app/src/{path}", timeout=60) as r:
+            source = r.read().decode(errors="replace")
+        yield from (f"{n} in the menu's {path}" for n in names if n not in source)
 
 
 def main(root):
@@ -42,6 +56,7 @@ def main(root):
     dolphin = root / "package/batocera/emulators/dolphin-emu/dolphin-emu.mk"
     if dolphin.exists() and "USE_MGBA=OFF" not in dolphin.read_text():
         print("::notice::Dolphin may now have its Game Boy Advance part, so GBA games in GameCube games could be possible.")
+    missing += menu(root)
     for what in missing:
         print(f"::error::Not found in this Batocera any more: {what}")
     print("Everything is still there." if not missing else "")

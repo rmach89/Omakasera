@@ -39,6 +39,7 @@ import slot2  # noqa: E402
 import starters  # noqa: E402
 import textures  # noqa: E402
 import update  # noqa: E402
+import versions  # noqa: E402
 import threeds  # noqa: E402
 import wiiu  # noqa: E402
 
@@ -97,6 +98,7 @@ class App:
         self.hacks, self.saves, self.moves, self.readers, self.drives, self.gbx, self.direct = [], [], [], [], [], None, []
         self.stop, self.can_stop = threading.Event(), False
         self.games = {}
+        self.lists, self.copies, self.country = {}, [], None    # the menu's lists, games in several versions, and whose to keep
         self.running, self.dirty = True, True
         self.newer, self.again = None, False                   # a newer release; whether to open again after closing
         threading.Thread(target=lambda: setattr(self, "newer", update.newer_version()), daemon=True).start()
@@ -178,6 +180,7 @@ class App:
         self.found = discs.scan()
         self.ports = starters.scan()
         self.games = textures.libraries()
+        self.lists = versions.lists()
         self.rescan()
 
     def rescan(self):
@@ -193,7 +196,13 @@ class App:
         self.loose, self.wingames = images.xbox_folders(), winparts.games()
         self.xbox, self.big = images.xbox(), images.scan()
         self.past = core.history()
+        self.find_copies()
         self.pads, self.can_pair = pads.scan(), pads.can_pair()
+
+    def find_copies(self):
+        versions.catch_up(self.lists)
+        self.country = self.country or versions.countries()
+        self.copies = versions.scan(self.lists, *self.country)
 
     def job(self, fn, done=None, busy="One moment..."):
         self.busy, self.dirty = busy, True
@@ -603,6 +612,9 @@ class App:
             new = sum(m["state"] == "new" for m in self.moves)
             items.insert(0, {"label": "Saves in another emulator", "line": f"{len(self.moves)} game{'s have' if len(self.moves) > 1 else ' has'} a save where the emulator doesn't look",
                              "tag": "SAVE", "new": bool(new), "act": self.open_moves})
+        if self.copies:
+            n = len(self.copies)
+            items.insert(bool(self.moves), {"label": "The same game twice", "line": f"{n} game{'s are' if n > 1 else ' is'} here in several versions. Hide all but one", "tag": "GAMES", "act": self.open_copies})
         for p in self.hacks:
             line = p["problem"] or (f"Made: {Path(p['made']).stem}" if p["made"] else f"For {core.nice(p['game'][1].name)}" if p["game"] else "Choose which game it's for")
             items.append({"label": p["name"], "line": line, "tag": "PATCH", "tick": bool(p["made"]), "warn": bool(p["problem"]), "new": not p["made"] and not p["problem"],
@@ -616,6 +628,39 @@ class App:
             "and PS1 memory cards|Name a save like its game and it's found by itself.")})
         items.append({"label": "Look again", "line": "After copying something in, or changing the cartridge", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         return items
+
+    def open_copies(self):
+        self.show("The same game twice", "Hides the other versions. Nothing is deleted", self.copy_items)
+
+    def copy_items(self):
+        picked, names, items = [c for c in self.copies if c["on"]], core.system_titles(), []
+        count = sum(len(v["games"]) for c in picked for v in versions.leaving(c))
+        if picked:
+            items.append({"label": f"Hide {count}", "go": True, "act": lambda: self.ask_hide(picked, count)})
+        if self.copies:
+            items.append({"label": f"Keep {versions.NAMES[self.country[0]]} first", "line": "Choose this for another country", "help": True, "act": self.next_country})
+        for c in self.copies:
+            items.append({"label": c["name"], "line": versions.line(c), "tag": names.get(c["system"], c["system"]), "tick": c["on"], "warn": not c["on"], "act": lambda c=c: self.pick_version(c)})
+        return items or [{"label": "All done", "line": "No game is in your list twice", "tick": True}]
+
+    def next_country(self):
+        order, own = ["us", "eu", "jp"], versions.countries()
+        first = order[(order.index(self.country[0]) + 1) % 3]
+        self.country = own if own[0] == first else (first, "ja" if first == "jp" else "en")
+        self.copies = versions.scan(self.lists, *self.country)
+
+    def pick_version(self, c):
+        def choose(**new):
+            self.pages.pop()
+            c.update(new)
+        items = [{"label": f"Keep {versions.told(v)}", "line": ", ".join(Path(g["path"]).name for g in v["games"]), "tick": i in c["stay"] and c["on"],
+                  "act": lambda i=i: choose(stay=[i], on=bool(versions.leaving(c | {"stay": [i]})), why="your pick")} for i, v in enumerate(c["versions"])]
+        self.show("Which one stays?", c["name"], lambda: items + [{"label": "Keep them all", "line": "Leave this game alone", "help": True, "act": lambda: choose(on=False)}])
+
+    def ask_hide(self, picked, count):
+        self.ask(f"Hide {count} version{'s' if count > 1 else ''}?", "They go out of your game list, and the files stay where they are. Undo brings them back.|"
+                 "To see them for a moment, turn on Show hidden files in Batocera's own menu.",
+                 ("Hide", lambda: self.do(lambda: versions.hide(picked, self.lists), "Hiding...")), ("Cancel", None))
 
     def open_moves(self):
         self.show("Saves in another emulator", "Save states stay behind: they only work in the emulator that made them", self.move_items)
