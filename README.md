@@ -403,6 +403,7 @@ Keep your games, updates, DLC and texture packs wherever you like and link them 
 - In the N64 emulator's settings, whether HD textures are on.
 - In Batocera's game lists, the hidden mark of the versions you hide.
 - Patched copies of games, games you copy from your cartridges and discs, and saves you bring over or copy from one emulator to another.
+- Arcade games that Fix renames or moves to the folder they belong in. For games on another drive, that's a new folder there, such as `fbneo`, with a link to it in `roms`. Undo takes both away once they're empty.
 - Launch files, and folders and files that were moved or renamed for a PC game or port.
 - In Cemu's settings, one extra game folder.
 - In EmulationStation's own list of controllers, the profile of a controller you set up here.
