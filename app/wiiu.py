@@ -2,6 +2,7 @@
 """Wii U updates and DLC, the way the Switch add-on does it: they stay in updates_dlc/wiiu-content, and Cemu reads
 them there. Cemu looks for games, updates and DLC in every folder on its list, so ours only has to be on it."""
 import json
+import os
 import re
 import struct
 import xml.dom.minidom as minidom
@@ -47,17 +48,21 @@ def read_title(folder):
     return kind and {"id": f"{number:016X}", "kind": kind, "name": name, "version": version, "path": str(folder)}
 
 
-def titles(folder, depth=5):
+def titles(folder, depth=5, above=()):
+    """Every title in a folder, also through links, as Cemu sees them. A link that leads back up is left out."""
     folder, found = Path(folder), []
     if not folder.is_dir() or depth < 0:
+        return found
+    here = f"{core.real(folder)}/".replace("//", "/")
+    if any(a.startswith(here) for a in above):
         return found
     try:
         title = read_title(folder)
         if title:
             return [title]
         for sub in sorted(folder.iterdir()):
-            if sub.is_dir() and not sub.is_symlink() and not sub.name.startswith("."):
-                found += titles(sub, depth - 1)
+            if sub.is_dir() and not sub.name.startswith("."):
+                found += titles(sub, depth - 1, (*above, here))
     except OSError as e:
         core.log(f"{folder}: {e!r}")
     return found
@@ -77,6 +82,9 @@ def scan():
             continue
         t["label"] = label(t, names)
         (ready if Path(t["path"]).is_relative_to(PLACES[t["kind"]]) else move).append(t)
+    ready = list({core.real(t["path"]): t for t in reversed(ready)}.values())[::-1]
+    known = {core.real(t["path"]) for t in ready}              # linked in the right place already
+    move = list({r: t for t in move if (r := core.real(t["path"])) not in known}.values())
     for t in ready:
         newer = [o for o in ready if o["id"] == t["id"] and version(o) > version(t)]
         t["older"] = bool(newer)
@@ -166,8 +174,8 @@ def fix(found):
             place = PLACES[t["kind"]]
             name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", t["label"]).strip(" .") or t["id"]
             stem = f"{name} [{t['id']}]" + (f" [v{t['version']}]" if t["version"] else "")
-            dest = next(p for i in range(1, 1000) if not (p := place / (stem + (f" ({i})" if i > 1 else ""))).exists())
-            this.move(t["path"], dest)
+            dest = next(p for i in range(1, 1000) if not os.path.lexists(p := place / (stem + (f" ({i})" if i > 1 else ""))))
+            this.put(t["path"], dest)
         if not linked():
             this.note(do="cemu", value=str(CONTENT))
             link()

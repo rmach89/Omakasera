@@ -151,7 +151,7 @@ def scan():
     out, seen = [], patches.load(SEEN)
     for system in ENDS:
         folder = core.CONTENT / f"{system}-content"
-        files = [f for f in sorted(folder.rglob("*")) if f.suffix.lower() in ENDS[system] and f.is_file() and not f.name.startswith(".")] if folder.is_dir() else []
+        files = [f for f in sorted(core.everything(folder)) if f.suffix.lower() in ENDS[system] and f.is_file() and not f.name.startswith(".")] if folder.is_dir() else []
         if not files:
             continue
         tool = toolbox("ps4") if system == "ps4" else None
@@ -172,7 +172,7 @@ def scan():
 def psp_parts(path):
     """{game ID: [(file, where it goes in the ID's folder, size)]} of a PSP DLC folder or zip."""
     if path.is_dir():
-        files = [(str(f), f.relative_to(path.parent).parts, f.stat().st_size) for f in sorted(path.rglob("*")) if f.is_file()]
+        files = [(str(f), f.relative_to(path.parent).parts, f.stat().st_size) for f in sorted(core.everything(path))]
     else:
         with zipfile.ZipFile(path) as z:
             files = [(i.filename, tuple(p for p in i.filename.replace("\\", "/").split("/") if p), i.file_size) for i in z.infolist() if not i.is_dir()]
@@ -210,7 +210,7 @@ def psp_scan():
 def psp(one, say, stop):
     path = Path(one["path"])
     files, home = psp_parts(path)[one["id"]], PSP / one["id"]
-    if shutil.disk_usage(core.USERDATA).free < sum(s for *_, s in files) + (100 << 20):
+    if shutil.disk_usage(core.near(home)).free < sum(s for *_, s in files) + (100 << 20):
         raise core.Problem("There isn't enough room.")
     with contextlib.ExitStack() as stack, core.change(f"PSP: {one['label']}") as this:
         z = None if path.is_dir() else stack.enter_context(zipfile.ZipFile(path))
@@ -258,9 +258,10 @@ def install(items, say, stop):
     return f"{done} installed" + (f", {len(trouble)} not: {trouble[0]}" if trouble else "")
 
 
-def room(path, times):
+def room(path, times, where):
+    """Whether there's room on the drive it goes to, which a link can make another one."""
     need = path.stat().st_size * times + (500 << 20)
-    if shutil.disk_usage(core.USERDATA).free < need:
+    if shutil.disk_usage(core.near(where)).free < need:
         raise core.Problem(f"There isn't enough room. This needs {core.size_text(need)} free while it works.")
 
 
@@ -284,12 +285,14 @@ def hdd():
 
 def ps3(one, say, stop):
     path, packed = Path(one["path"]), ps3_games()[one["id"]][1]
-    room(path, 3)
     if packed:                                                 # a downloaded game in one file only sees what's in that file
-        room(packed, 3)
+        packed = core.real(packed)                             # a linked one is put together on its own drive
+        room(path, 3, packed.parent)
+        room(packed, 3, packed.parent)
         ours(["ps3", str(packed), one["id"], str(path)], say, stop)
         return
     place = hdd() / "game" / one["id"]
+    room(path, 3, place)
     fix_vfs()
     fresh, began = not place.exists(), time.time() - 2
     licences = [f for f in path.parent.iterdir() if f.suffix.lower() in (".rap", ".edat") and one["id"] in f.name]
@@ -320,26 +323,56 @@ def fix_vfs():
 
 def ps4(one, say, stop):
     path, game = Path(one["path"]), ps4_games()[one["id"]][1]
-    room(path, 3)
     if game.is_dir() and one["kind"] == "update":              # shadPS4 looks for an update next to the game's folder
         place = next((p for p in (game.with_name(f"{game.name}-{x}") for x in ("UPDATE", "patch")) if p.exists()), game.with_name(f"{game.name}-UPDATE"))
+        # with a linked game, the update goes on the game's drive and gets a link of its own
+        spot = core.real(place) if place.is_symlink() else core.real(game).with_name(place.name) if game.is_symlink() else place
+        room(path, 3, spot)
         with core.change(f"PS4 update: {one['label']}") as this:
-            if place.exists():
-                this.keep(place)
-            this.tree(place)
-            ours(["ps4-folder", str(path), str(place)], say, stop)
+            for old in dict.fromkeys((place, spot)):
+                if os.path.lexists(old):
+                    this.keep(old)
+            this.tree(spot)
+            ours(["ps4-folder", str(path), str(spot)], say, stop)
+            if spot != place:
+                this.link(spot, place)
         return
+    roms = core.ROMS / "ps4"
+    room(path, 3, roms / "DLC" if one["kind"] == "dlc" else roms)
     if one["kind"] == "update":
-        room(game, 1)
-    ours(["ps4", one["id"], str(path), str(core.ROMS / "ps4")], say, stop)
+        room(game, 1, roms)
+    linked = game.is_symlink() and not game.is_dir() and core.real(game)
+    ours(["ps4", one["id"], str(path), str(roms)], say, stop)
+    if linked:
+        back(game, linked, ps4_games().get(one["id"], (None, game))[1])
+
+
+def back(link, old, new):
+    """Batocera's tool puts the updated game where the link was. It goes to the game's own drive, and is linked again."""
+    if new.is_symlink() or not new.is_file():
+        return
+    home, part = old.with_name(new.name), old.with_name(f".{core.SLUG}.zar")
+    if home != old and home.exists():
+        return
+    try:
+        shutil.copy2(new, part)
+        part.replace(home)
+    except OSError as e:                                       # it works from here too
+        core.log(f"{new} stays there: {e!r}")
+        part.unlink(missing_ok=True)
+        return
+    new.unlink()
+    new.symlink_to(home)
+    if home != old and not os.path.lexists(link):              # it got another name, and the tool took the old one away
+        old.unlink()
 
 
 def vita(one, say, stop):
     path, program = Path(one["path"]), BIN / "vita3k/Vita3K"
-    room(path, 3)
     if not program.exists() or not VITA_CONF.is_file():
         raise core.Problem("Start any PS Vita game once first, so Vita3K makes its settings. Then try again.")
     place = VITA / "patch" / one["id"] if one["kind"] == "update" else VITA / "addcont" / one["id"] / (one["content"] or "none")
+    room(path, 3, place)
     with core.change(f"PS Vita: {one['label']}") as this:
         if place.exists():
             this.keep(place)

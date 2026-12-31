@@ -6,6 +6,7 @@ import hashlib
 import json
 import lzma
 import mmap
+import os
 import re
 import shutil
 import subprocess
@@ -352,7 +353,7 @@ def crc_index(sizes):
 def scan():
     """[{"path", "inside", "name", "kind", "game": (system, path) or None, "notes", "problem", "made"}]"""
     out, done = [], load(DONE)
-    for path in sorted(DROP.rglob("*")) if DROP.is_dir() else ():
+    for path in sorted(core.everything(DROP)) if DROP.is_dir() else ():
         ending = path.suffix.lower()
         if path.name.startswith((".", "_")) or not path.is_file() or ending not in (*KINDS, *textures.ARCHIVES):
             continue
@@ -465,20 +466,22 @@ def make(p, system, game, progress=lambda text: None):
     core.check_idle()
     game, patch, name = Path(game), read(p), title(p, game)
     folder = game.parent
+    home = core.real(game).parent if core.drive(game) != core.drive(folder) else folder      # a linked game's copy goes on the game's drive, with a link too
     need = max(game.stat().st_size, 1 << 20) * (3 if game.suffix.lower() == ".chd" else 1) + 50_000_000
-    if shutil.disk_usage(folder).free < need:
+    if shutil.disk_usage(home).free < need:
         raise core.Problem(f"The drive is too full. This needs about {core.size_text(need)}.")
-    with tempfile.TemporaryDirectory(prefix=".omakasera-", dir=folder) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".omakasera-", dir=home) as tmp:
         made = (cart if system in CARTS else disc)(patch, system, game, name, Path(tmp), p["notes"], progress)
         with core.change(f"Patch: {name}") as this:
             for file in made:
-                dst = folder / file.name
-                if dst.exists():
-                    raise core.Problem(f"{dst.name} is already there.")
+                if any(os.path.lexists(d / file.name) for d in (folder, home)):
+                    raise core.Problem(f"{file.name} is already there.")
             for file in made:
                 s = file.stat()
-                this.note(do="file", path=str(folder / file.name), size=s.st_size, mtime=int(s.st_mtime))
-                shutil.move(file, folder / file.name)
+                this.note(do="file", path=str(home / file.name), size=s.st_size, mtime=int(s.st_mtime))
+                shutil.move(file, home / file.name)
+                if home != folder:
+                    this.link(home / file.name, folder / file.name)
     core.write_atomic(DONE, json.dumps(load(DONE) | {p["key"]: str(folder / made[-1].name)}).encode())
     core.menu_call("/reloadgames")
     return name

@@ -49,7 +49,7 @@ def installed(number):
 def scan():
     """[{"path", "id", "kind", "version", "label", "state"}], state being new, in or older."""
     out, names = [], None
-    for file in sorted(CONTENT.rglob("*")) if CONTENT.is_dir() else ():
+    for file in sorted(core.everything(CONTENT)) if CONTENT.is_dir() else ():
         if file.suffix.lower() != ".cia" or not file.is_file() or "textures" in file.relative_to(CONTENT).parts[:1]:
             continue
         found = None

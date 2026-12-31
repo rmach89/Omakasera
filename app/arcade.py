@@ -285,7 +285,7 @@ def move(title, moves, done):
         core.check_idle()
         with core.change(title) as this:
             for a, b in moves:
-                this.move(a, b)
+                this.put(a, b)
         core.menu_call("/reloadgames")
         return done
     return go
@@ -381,20 +381,20 @@ def elsewhere(lists, system, game):
 
             def go(kind=kind, pair=pair, folder=place, other=other, along=along):
                 core.check_idle()
-                if game.stat().st_dev != folder.stat().st_dev and shutil.disk_usage(folder).free < sum(p.stat().st_size for p in (game, *along())) + (1 << 30):
+                if game.stat().st_dev != folder.stat().st_dev and shutil.disk_usage(folder).free < sum(p.stat().st_size for p in (game, *along()) if not p.is_symlink()) + (1 << 30):
                     raise core.Problem(f"There isn't enough room on the drive with the {other} folder.")
                 with core.change(f"To {other}: {game.stem}") as this:
                     target = folder / game.name
                     this.move(game, target)
                     for path in along():
-                        this.copy(path, folder / path.name)
+                        (this.link if path.is_symlink() else this.copy)(path, folder / path.name)
                     if core.emulator_of(other) != pair:
                         prefix = core.game_prefix(other, game.name)
                         this.conf({f"{prefix}.emulator": pair[0], f"{prefix}.core": pair[1]})
                 core.menu_call("/reloadgames")
                 return f"It's in your {core.system_titles().get(other, other)} games now"
             return {"bad": True, "name": f"It belongs in the {other} folder", "line": f"It fits {label(kind)}. Choose this to move it there.", "fix": go, "how": "folder",
-                    "far": {"system": other, "to": place, "files": [game, *along()]} if game.stat().st_dev != place.stat().st_dev else None}
+                    "far": {"system": other, "to": place, "files": [game, *along()]} if not game.is_symlink() and game.stat().st_dev != place.stat().st_dev else None}
     return None
 
 
@@ -415,7 +415,7 @@ def leaving(found):
     for system in dict.fromkeys(f["system"] for f in far):
         some = [f for f in far if f["system"] == system]
         to, n = some[0]["to"], len(some)
-        size = sum(p.stat().st_size for p in {p for f in some for p in f["files"]} if p.is_file())
+        size = sum(p.stat().st_size for p in {p for f in some for p in f["files"]} if p.is_file() and not p.is_symlink())
         drive = "your main drive" if to.stat().st_dev == core.USERDATA.stat().st_dev else "another drive"
         lines.append(f"{n} game{'s' if n > 1 else ''} would leave the drive {'they are' if n > 1 else 'it is'} on and go to the {system} folder on {drive}. "
                      f"That takes {core.size_text(size)} there, and {core.size_text(shutil.disk_usage(to).free)} is free.")
