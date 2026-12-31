@@ -24,7 +24,7 @@ curl -L https://github.com/rmach89/Omakasera/raw/refs/heads/main/install.sh | ba
 
 Then open **Omakasera** in **Ports**, or press **F1** and look under **Applications**. Hotkey + Start closes it.
 
-**Updates:** when it opens, it checks for a newer version and offers **Update**, **Later** or **Skip this one**. Running the install line again updates it too. A copy installed by BUA or SBUA doesn't ask; their Updater does that.
+**Updates:** the version you have is at the bottom right of the home screen. When it opens, it checks for a newer version and offers **Update**, **Later** or **Skip this one**. Running the install line again updates it too. A copy installed by BUA or SBUA doesn't ask; their Updater does that.
 
 **Batocera 42 and newer.** The settings it uses were checked against the source of Batocera 42, 43, 44 and the one in development, and a weekly check looks for changes in new ones.
 

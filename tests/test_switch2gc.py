@@ -328,7 +328,7 @@ def test_one_helper_at_a_time(box, monkeypatch):
         helpers[app] = threading.Thread(target=switch2gc.main, args=(app,), name=app, daemon=True)
         helpers[app].start()
         until(lambda: running == ["omakasera"])
-    with switch2gc.held(switch2gc.PAIRING) as ours, switch2gc.held(switch2gc.IN_USE, 5) as free:
+    with switch2gc.held(switch2gc.PAIRING, 1) as ours, switch2gc.held(switch2gc.IN_USE, 5) as free:
         assert ours and free and running == []
         with switch2gc.held(switch2gc.PAIRING) as second:
             assert not second

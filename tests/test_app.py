@@ -72,3 +72,28 @@ def test_a_save_in_another_emulator(monkeypatch):
             a.act("back"), a.draw(), pygame.image.save(a.screen, f"{shots}/list-{size[0]}.png"), a.act("ok")
     a.act("ok"), wait(a)
     assert (core.SAVES / "n64/Kart.srm").stat().st_size == 296960 and not a.moves
+
+
+def test_version_on_the_home_screen(monkeypatch):
+    """At the bottom right, clear of QUIT and MOVE, and only on the home screen."""
+    pygame.init()
+    for size in ((640, 480), (1280, 720), (1920, 1080)):
+        a = app.App(pygame.display.set_mode(size))
+        wait(a)
+        seen, text = [], a.text
+        monkeypatch.setattr(a, "text", lambda t, x, y, size=16, *r, **k: (seen.append((t, x, size)), text(t, x, y, size, *r, **k)))
+        a.draw()
+        for tick in range(4):                                  # nothing asks for Start, which does nothing
+            monkeypatch.setattr(a, "moving", lambda tick=tick: tick * .7)
+            a.draw()
+        assert not any("START" in s[0] for s in seen) and any(s[0] == "SELECT" for s in seen)
+        shown, x, px = next(s for s in seen if s[0].startswith("v"))
+        assert shown == f"v{(core.HERE / 'version.txt').read_text().strip()}"
+        move = next(s for s in seen if s[0] == "MOVE")
+        quit_ends = next(s[1] + a.width("Esc", 11) for s in seen if s[0] == "Esc")
+        assert quit_ends + 10 < x - a.width("v99.99.99", px, "pixel") and x + 10 < move[1] - a.width("MOVE", move[2], "pixel")
+        if shots := os.environ.get("OMK_SHOTS"):
+            a.home = 8
+            a.draw(), pygame.image.save(a.screen, f"{shots}/home-{size[0]}.png")
+        seen.clear(), a.open_help(), a.draw()
+        assert not any(s[0] == shown for s in seen)
