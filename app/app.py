@@ -27,6 +27,7 @@ import saves  # noqa: E402
 import carts  # noqa: E402
 import drive  # noqa: E402
 import playdisc  # noqa: E402
+import moves  # noqa: E402
 import packs  # noqa: E402
 import sony  # noqa: E402
 import arcade  # noqa: E402
@@ -93,7 +94,7 @@ class App:
         self.found, self.waiting, self.have, self.wiiu, self.past, self.pads = [], [], [], None, [], []
         self.ports, self.packages, self.cias, self.slots = [], [], [], []
         self.sony, self.xbox, self.big, self.loose, self.firmware, self.wingames = [], [], [], [], [], []
-        self.hacks, self.saves, self.readers, self.drives, self.gbx, self.direct = [], [], [], [], None, []
+        self.hacks, self.saves, self.moves, self.readers, self.drives, self.gbx, self.direct = [], [], [], [], [], None, []
         self.stop, self.can_stop = threading.Event(), False
         self.games = {}
         self.running, self.dirty = True, True
@@ -185,7 +186,7 @@ class App:
         self.cias = threeds.scan() if threeds.available() else []
         self.slots = slot2.scan() if slot2.available() else []
         self.packages = starters.packages()
-        self.hacks, self.saves = patches.scan(), saves.scan()
+        self.hacks, self.saves, self.moves = patches.scan(), saves.scan(), moves.scan()
         self.readers, self.drives, self.gbx = carts.scan(), drive.drives(), carts.gbxcart()
         self.direct = playdisc.scan()
         self.sony, self.firmware = sony.scan(), firmware.scan()
@@ -280,7 +281,7 @@ class App:
         linked, match = sum(bool(g["gba"]) for g in self.slots), sum(bool(g["good"]) for g in self.slots)
         todo = sum(p["state"] in ("new", "wrong", "helper") for p in self.pads)
         ports = len(self.ports) + sum(p["new"] for p in self.packages)
-        hacks = sum(not p["made"] and not p["problem"] for p in self.hacks) + sum(s["state"] == "new" for s in self.saves)
+        hacks = sum(not p["made"] and not p["problem"] for p in self.hacks) + sum(s["state"] == "new" for s in self.saves + self.moves)
         hacks += sum(not g["have"] and not g["why"] for d in self.readers for g in d["games"])
         return [
             ("discs", "Disc games", "Several discs become one game, Xbox discs start, and big games take less room.",
@@ -598,6 +599,10 @@ class App:
 
     def hack_items(self):
         items = self.reader_items()
+        if self.moves:
+            new = sum(m["state"] == "new" for m in self.moves)
+            items.insert(0, {"label": "Saves in another emulator", "line": f"{len(self.moves)} game{'s have' if len(self.moves) > 1 else ' has'} a save where the emulator doesn't look",
+                             "tag": "SAVE", "new": bool(new), "act": self.open_moves})
         for p in self.hacks:
             line = p["problem"] or (f"Made: {Path(p['made']).stem}" if p["made"] else f"For {core.nice(p['game'][1].name)}" if p["game"] else "Choose which game it's for")
             items.append({"label": p["name"], "line": line, "tag": "PATCH", "tick": bool(p["made"]), "warn": bool(p["problem"]), "new": not p["made"] and not p["problem"],
@@ -611,6 +616,33 @@ class App:
             "and PS1 memory cards|Name a save like its game and it's found by itself.")})
         items.append({"label": "Look again", "line": "After copying something in, or changing the cartridge", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         return items
+
+    def open_moves(self):
+        self.show("Saves in another emulator", "Save states stay behind: they only work in the emulator that made them", self.move_items)
+
+    def move_items(self):
+        items, names = [], core.system_titles()
+        for m in self.moves:
+            a, b = m["from"].name, m["to"].name
+            line = {"new": f"{'Newer' if m['to'].files else 'Only'} in {a}. It starts in {b} now", "older": f"Also in {a}, but older. It starts in {b} now",
+                    "first": f"In {a}. Save once in {b} first, so it makes a memory card"}[m["state"]]
+            items.append({"label": m["name"], "line": line, "tag": names.get(m["system"], m["system"]).upper()[:14], "new": m["state"] == "new", "warn": m["state"] == "first",
+                          **({} if m["state"] == "first" else {"act": lambda m=m: self.ask_move(m)})})
+        return items or [{"label": "All done", "line": "Every game has the save you chose", "tick": True}]
+
+    def ask_move(self, m):
+        a, b = m["from"], m["to"]
+        places = [str(p.relative_to(core.USERDATA)) for p in moves.targets(m)]
+        text = f"{a.name}: {moves.told(a)}|" + (f"{b.name}: {moves.told(b)}|" if b.files else f"{b.name}: none yet|")
+        text += f"A copy would go to {places[0]}{f' and {len(places) - 1} more' if len(places) > 1 else ''}. The one in {a.name} stays." if places else ""
+        text += "|Controller Pak saves aren't copied. TPak2Game is for those." if m["system"] == "n64" else ""
+
+        def go(fn):
+            self.back_to("Saves in another emulator")
+            self.do(lambda: fn(m), "One moment...")
+        self.ask(f"Which save for {m['name']}?" if b.files else f"Copy the save for {m['name']}?", text,
+                 (f"Use {a.name}'s" if b.files else "Copy it", lambda: go(moves.use)), (f"Keep {b.name}'s" if b.files else "Not this one", lambda: go(moves.keep)), ("Cancel", None),
+                 sel=1 if m["state"] == "older" else 0)
 
     def reader_items(self):
         items = []

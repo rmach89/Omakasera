@@ -2,6 +2,7 @@
 """Saves from another device: finds the game each one is for, and puts a copy where Batocera's emulator looks."""
 import json
 import re
+import struct
 from pathlib import Path
 
 import core
@@ -31,12 +32,22 @@ def raw(system, data):
     return data[:size] if size and len(data) - size <= 64 and system in ("gb", "gbc", "gba") else None
 
 
+def dress(path, data):
+    """The save as the emulator that reads path wants it. DeSmuME looks for its own note at the end."""
+    if path.suffix != ".dsv":
+        return data
+    kinds = {512: (1, 1), 8 * KB: (2, 2), 64 * KB: (3, 2), 32 * KB: (4, 2)} | {(256 * KB) << n: (5 + n, 3) for n in range(9)}
+    kind, address = kinds.get(len(data), (0, 1 if len(data) <= 512 else 2 if len(data) <= 64 * KB else 3))
+    return data + DESMUME + struct.pack("<6I", len(data), len(data), kind, address, len(data), 0) + b"|-DESMUME SAVE-|"
+
+
 def place(system, game):
     """Where the emulator this game starts in keeps its save, or None when it can't be used there."""
     emulator, core_name = core.emulator_of(system, Path(game).name)
     folder, stem = core.SAVES / system, Path(game).stem
     if system == "nds":
-        return folder / f"{stem}{'.sav' if emulator == 'melonds' or core_name == 'melonds' else '.srm'}" if emulator in ("melonds", "libretro") else None
+        ending = ".sav" if emulator == "melonds" else {"melonds": ".sav", "melondsds": ".srm", "desmume": ".dsv"}.get(core_name) if emulator == "libretro" else None
+        return folder / f"{stem}{ending}" if ending else None
     if emulator == "mgba":
         return folder / f"{stem}.sav"
     return folder / f"{stem}.srm" if emulator in ("libretro", None) else None
@@ -105,7 +116,7 @@ def bring(one, system, game):
     if data is None:
         raise core.Problem("That save can't be for this game's system.")
     with core.change(f"Save for {core.nice(game.name)}") as this:
-        this.write(target, data)
+        this.write(target, dress(target, data), path.stat().st_mtime)
     key = f"{path}|{path.stat().st_mtime_ns}"
     core.write_atomic(SEEN, json.dumps(patches.load(SEEN) | {key: str(game)}).encode())
     return f"{core.nice(game.name)} has the save now"

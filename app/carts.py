@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+import time
 import zlib
 from pathlib import Path
 
@@ -194,7 +195,7 @@ def bring_save(one, game, change, instead=False):
         return "other"
     if target.exists() and not instead:
         return "same" if target.read_bytes() == data else "there"
-    change.write(target, data)
+    change.write(target, saves.dress(target, data), time.time())
     return "placed"
 
 

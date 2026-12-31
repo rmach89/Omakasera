@@ -1,3 +1,4 @@
+import os
 import time
 
 import app
@@ -52,3 +53,22 @@ def test_offers_the_update_once(monkeypatch):
     monkeypatch.setattr(app.update, "install", lambda: ran.append(1))
     a.act("ok"), wait(a)
     assert ran and a.again and not a.running
+
+
+def test_a_save_in_another_emulator(monkeypatch):
+    core.conf_edit({"n64.emulator": "libretro", "n64.core": "mupen64plus-next"})
+    put(core.ROMS / "n64/Kart.z64"), put(core.SAVES / "n64/Kart.z64.eep", b"\5" * 2048)
+    pygame.init()
+    for size in ((640, 480), (1920, 1080)):
+        a = app.App(pygame.display.set_mode(size))
+        wait(a)
+        a.open_hacks(), a.draw()
+        assert a.pages[-1]["items"][0]["label"] == "Saves in another emulator"
+        a.act("ok"), a.draw()
+        a.act("ok"), a.draw()
+        assert "A copy would go to saves/n64/Kart.srm." in a.dialog["text"] and [o[0] for o in a.dialog["options"]] == ["Copy it", "Not this one", "Cancel"]
+        if shots := os.environ.get("OMK_SHOTS"):
+            pygame.image.save(a.screen, f"{shots}/ask-{size[0]}.png")
+            a.act("back"), a.draw(), pygame.image.save(a.screen, f"{shots}/list-{size[0]}.png"), a.act("ok")
+    a.act("ok"), wait(a)
+    assert (core.SAVES / "n64/Kart.srm").stat().st_size == 296960 and not a.moves
