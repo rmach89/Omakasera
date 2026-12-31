@@ -102,17 +102,59 @@ updates_dlc/<system>-content/textures
 
 For some games, Omakasera can fetch a pack for you: choose **HD texture packs**, then **Get packs from the internet**. It lists only packs for games you have, says who made it and how big it is, and downloads after you say yes.
 
-| Pack | Made by | Game |
-|---|---|---|
-| [SM64 Reloaded](https://github.com/GhostlyDark/SM64-Reloaded) | GhostlyDark | Super Mario 64 |
-| [OoT Reloaded](https://github.com/GhostlyDark/OoT-Reloaded) | GhostlyDark | Zelda: Ocarina of Time |
-| [MM Reloaded](https://github.com/GhostlyDark/MM-Reloaded) | GhostlyDark | Zelda: Majora's Mask |
-| [MK64 Reloaded](https://github.com/GhostlyDark/MK64-Reloaded) | GhostlyDark | Mario Kart 64 |
-| [SSB Reloaded](https://github.com/GhostlyDark/SSB-Reloaded) | GhostlyDark | Super Smash Bros. |
+| Pack | Made by | System | Game | Maker's terms |
+|---|---|---|---|---|
+| [SM64 Reloaded](https://github.com/GhostlyDark/SM64-Reloaded) | GhostlyDark | N64 | Super Mario 64 | None stated |
+| [OoT Reloaded](https://github.com/GhostlyDark/OoT-Reloaded) | GhostlyDark | N64 | Zelda: Ocarina of Time | None stated |
+| [MM Reloaded](https://github.com/GhostlyDark/MM-Reloaded) | GhostlyDark | N64 | Zelda: Majora's Mask | None stated |
+| [MK64 Reloaded](https://github.com/GhostlyDark/MK64-Reloaded) | GhostlyDark | N64 | Mario Kart 64 | None stated |
+| [SSB Reloaded](https://github.com/GhostlyDark/SSB-Reloaded) | GhostlyDark | N64 | Super Smash Bros. | None stated |
+| [BK Reloaded](https://github.com/GhostlyDark/BK-Reloaded) | GhostlyDark | N64 | Banjo-Kazooie, menus and text only for now | None stated |
+| [BT Reloaded](https://github.com/GhostlyDark/BT-Reloaded) | GhostlyDark | N64 | Banjo-Tooie, menus and text only for now | None stated |
+| [RE2 Reloaded](https://github.com/GhostlyDark/RE2-Reloaded) | GhostlyDark | N64 | Resident Evil 2 | None stated |
+| [Super Mario Sunshine UHD](https://github.com/qashto/Super_Mario_Sunshine_UHD_Texture_Pack) | qashto and razius | GameCube | Super Mario Sunshine | None stated |
+| [Kirby Air Ride UHD](https://github.com/qashto/Kirby_Air_Ride_UHD_Texture_Pack) | qashto | GameCube | Kirby Air Ride, mostly City Trial | None stated |
+| [MKWii Reloaded](https://github.com/GhostlyDark/MKWii-Reloaded) | GhostlyDark | Wii | Mario Kart Wii | None stated |
+| [Contra 80s](https://github.com/TasticHacks/Contra80s) | Tastic | NES | Contra (USA). New art after 80s films, not a sharper original | None stated |
+| [GoldenEye 007 HD](https://github.com/GhostlyDark/GoldenEye-007-HD) | intermissionfb, on GhostlyDark's page | N64 | GoldenEye 007 | None stated |
+| [Lylat Reloaded](https://gamebanana.com/mods/9614) | MaddiAddi and team | N64 | Star Fox 64. New art in its own style | CC BY-NC-ND 4.0 |
+| [Shadow the Hedgehog HD](https://gamebanana.com/mods/166202) | CYB3RTR0N | GameCube | Shadow the Hedgehog | CC BY-NC-ND 4.0 |
+| [Sonic Heroes AI HD](https://gamebanana.com/mods/615525) | ChaotixSoda | GameCube | Sonic Heroes | CC BY-NC-ND 4.0 |
+| [Super Paper Mario HD](https://gamebanana.com/mods/538043) | Sup3rBosseur | Wii | Super Paper Mario (Europe) | CC BY-NC-ND 4.0 |
+| [Sonic Unleashed HD Overhaul](https://gamebanana.com/mods/361737) | GabiShy | Wii | Sonic Unleashed (USA), not finished yet | CC BY-NC-ND 4.0 |
+| [Faithful UHD Fortune Street](https://gamebanana.com/mods/691121) | ItsPancho8 | Wii | Fortune Street | CC BY-NC-ND 4.0 |
+| [Bloody Roar 4 HD](https://github.com/MESKH4H4/Bloody-Roar-4) | MESKH4H4 | PS2 | Bloody Roar 4 (USA) | None stated |
+| [InuYasha: Feudal Combat HD](https://github.com/MESKH4H4/InuYasha-Feudal-Combat) | MESKH4H4 | PS2 | InuYasha: Feudal Combat (USA) | None stated |
+| [Galactic Wrestling HD](https://github.com/MESKH4H4/Galactic-Wrestling-Featuring-Ultimate-Muscle) | MESKH4H4 | PS2 | Galactic Wrestling (USA) | None stated |
+| [Ben 10: Alien Force HD](https://github.com/Atreus171/Ben10-Alien-Force-PS2-HD-Textures) | Atreus171 | PS2 | Ben 10: Alien Force (USA), menus and the first 3 levels for now | Non-commercial |
+| [Shinobi HD Texture Pack 1](https://github.com/TheRealAfsan/Shinobi-PS2-HD-Texture-Pack-1) | TheRealAfsan | PS2 | Shinobi (USA), a small part of it for now | AGPL-3.0 |
+| [Haunting Ground HD Remaster](https://gamebanana.com/mods/707252) | Soul Tear | PS2 | Haunting Ground (USA), 114 textures for now | Personal use, no re-uploading |
+| [Creature from the Krusty Krab HD](https://gamebanana.com/mods/404286) | Peso-Imogen | PS2 | SpongeBob: Creature from the Krusty Krab (USA) | CC BY-NC-ND 4.0 |
+| [GTA Vice City Stories HD](https://gamebanana.com/mods/599727) | Kayako | PS2 | GTA: Vice City Stories (USA), the city only | CC BY-NC-ND 4.0 |
+| [Persona 2: Innocent Sin HD UI](https://gamebanana.com/mods/308752) | Karasu, ryuubu and others | PSP | Persona 2: Innocent Sin (USA), menus and portraits | CC BY-NC-ND 4.0 |
+| [Persona 2: Eternal Punishment HD](https://gamebanana.com/mods/355619) | Rarno | PSP | Persona 2: Eternal Punishment (Japan), menus and portraits | CC BY-NC-ND 4.0 |
+| [Ben 10: Cosmic Destruction HD](https://gamebanana.com/mods/734443) | SHANTHU2007K | PSP | Ben 10 Ultimate Alien: Cosmic Destruction (Europe) | Free, no selling, no re-uploading |
+| [SmackDown! vs. Raw 2006 HD](https://gamebanana.com/mods/739002) | SHANTHU2007K | PSP | WWE SmackDown! vs. Raw 2006 (USA) | Free, no selling, no re-uploading |
+| [ACNL 4K TrueShade](https://gamebanana.com/mods/494239) | ThisStombi | 3DS | Animal Crossing: New Leaf (USA, Europe) | CC BY-ND 4.0 |
+| [Kirby Triple Deluxe in HD](https://gamebanana.com/mods/626409) | ShadowThenHedHog | 3DS | Kirby: Triple Deluxe | CC BY-NC-ND 4.0 |
+| [Paper Jam 4x](https://gamebanana.com/mods/679668) | zillaHD | 3DS | Mario & Luigi: Paper Jam | CC BY-NC-ND 4.0 |
+| [PLvPW HD](https://gamebanana.com/mods/601858) | Eldritchdraaks | 3DS | Professor Layton vs. Phoenix Wright, menus only | CC BY-NC-ND 4.0 |
+| [Shin Megami Tensei IV HD](https://gamebanana.com/mods/651730) | AspenVesper | 3DS | Shin Megami Tensei IV | CC BY-NC-ND 4.0 |
+| [Radiant Historia HD](https://gamebanana.com/mods/373806) | Serbagz | 3DS | Radiant Historia: Perfect Chronology (USA) | CC BY-NC-ND 4.0 |
+| [Etrian Odyssey Nexus HD Portraits](https://gamebanana.com/mods/40630) | rikimtasu | 3DS | Etrian Odyssey Nexus (USA, Europe), characters only | None stated |
+| [Sonic Generations HD](https://gamebanana.com/mods/619599) | pancharubin | 3DS | Sonic Generations | CC BY-NC-ND 4.0 |
+| [Yo-kai Watch 2 Upscaled HD](https://gamebanana.com/mods/420384) | UH06 | 3DS | Yo-kai Watch 2: Psychic Specters | CC BY-NC-ND 4.0 |
+| [5X Redrawn UI](https://gamebanana.com/mods/578206) | blivveries | 3DS | Pokémon X and Y, menus only | CC BY-NC-ND 4.0 |
+| [Dragon Quest VIII HD](https://gamebanana.com/mods/489556) | Magic Banana | 3DS | Dragon Quest VIII (USA, Europe), menus only | CC BY-NC-ND 4.0 |
+| [SoniPro HD](https://gamebanana.com/mods/712346) | CyberTokyo | 3DS | SoniPro (Japan), first version | CC BY-NC-ND 4.0 |
+| [Attack on Titan HD](https://github.com/YanSGod/AoT-3DS-HD-Textures) | YanSGod | 3DS | Attack on Titan: The Last Wings of Mankind (Japan) | None stated |
+| [Attack on Titan CHAIN HD](https://github.com/YanSGod/AoT-3DS-HD-Textures) | YanSGod | 3DS | Attack on Titan: The Last Wings of Mankind CHAIN (Japan) | None stated |
+| [Attack on Titan 2 HD](https://github.com/YanSGod/AoT-3DS-HD-Textures) | YanSGod | 3DS | Attack on Titan 2: Future Coordinates (Japan) | None stated |
 
-- **None of these packs are ours, and we don't host any.** They come straight from the maker's own page, in the newest version there. All credit goes to them and the people they thank on their pages.
+- **None of these packs are ours, and we don't host any.** They come straight from the maker's own page, in the newest version there. All credit goes to them and the people they thank on their pages. Their terms are for you too: don't pass the packs on, and never sell them.
 - Made one of these and don't want it listed? [Open an issue](https://github.com/rmach89/Omakasera/issues) and it comes out.
-- It takes the HD version, 0.2 to 3.5 GB. The biggest ones want about 8 GB of memory, and the first start with a pack can take minutes.
+- A pack for another region of the same game may not fit, so the table says which one it was made for, when the maker does.
+- They're 30 MB to 3.5 GB to download, and up to 3.5 GB on the drive. While it works, a pack needs several times its download in free space. The biggest want about 8 GB of memory, and the first start with a pack can take minutes.
 
 Batocera 42 and 43 have an option for N64 packs that never reaches GLideN64. Omakasera sets it there as well.
 
