@@ -1081,16 +1081,18 @@ class App:
 
             def fix_ready():
                 stay = [g for g in ready if not g.get("far")]
+                note = arcade.staying(ready)
                 if not (warning := arcade.leaving(ready)):
-                    return fix(ready)
+                    return self.ask(f"Fix {len(ready)} game{'s' if len(ready) > 1 else ''}?", note, ("Fix", lambda: fix(ready)), ("Cancel", None)) if note else fix(ready)
+                warning = f"{note}|{warning}" if note else warning
                 self.ask(f"Fix {len(ready)} game{'s' if len(ready) > 1 else ''}?", warning + (f"|The other {len(stay)} stay{'s' if len(stay) == 1 else ''} on {'its' if len(stay) == 1 else 'their'} drive." if stay else ""), *([(f"Fix only {len(stay)}", lambda: fix(stay))] if stay else []),
                          (f"Fix {'all ' if len(ready) > 1 else ''}{len(ready)}", lambda: fix(ready)), ("Cancel", None), sel=0 if stay else 1)
 
             def about(g):
                 text = f"{g['path'].name}: {g['name']}|{re.sub(r' ?Choose this to [^.]*[.]', '', g['line'])}"
                 if g["fix"]:
-                    warning = arcade.leaving([g])
-                    self.ask(g["title"], text + (f"|{warning}" if warning else ""), ("Fix it", lambda: fix([g])), ("Cancel", None), sel=1 if warning else 0)
+                    warning, note = arcade.leaving([g]), arcade.staying([g])
+                    self.ask(g["title"], text + "".join(f"|{x}" for x in (note, warning) if x), ("Fix it", lambda: fix([g])), ("Cancel", None), sel=1 if warning else 0)
                 else:
                     self.tell(g["title"], text)
 

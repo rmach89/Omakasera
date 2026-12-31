@@ -189,7 +189,7 @@ def test_linked_folder(box):
 
 
 @pytest.mark.skipif(not os.access("/dev/shm", os.W_OK) or os.stat("/dev/shm").st_dev == os.stat("/tmp").st_dev, reason="needs a second drive")
-def test_stays_on_its_drive(box):
+def test_stays_on_its_drive(box, monkeypatch):
     """A game that belongs in the other folder isn't copied off its own drive when that folder has a link there."""
     with tempfile.TemporaryDirectory(dir="/dev/shm") as drive:
         drive = Path(drive)
@@ -204,17 +204,19 @@ def test_stays_on_its_drive(box):
         core.undo(core.history()[0]["file"])
         assert (drive / "mame/questj.zip").is_file() and not (drive / "fbneo/questj.zip").exists()
         (R / "fbneo/roms").unlink()
+        monkeypatch.setattr(arcade, "new_home", lambda *a: None)
         judge("mame", R / "mame/roms/questj.zip")["fix"]()
         assert (R / "fbneo/questj.zip").is_file()
 
 
 @pytest.mark.skipif(not os.access("/dev/shm", os.W_OK) or os.stat("/dev/shm").st_dev == os.stat("/tmp").st_dev, reason="needs a second drive")
 def test_asks_before_leaving_the_drive(box, monkeypatch):
-    """Fix says which games would go to another drive, and can leave those out. It doesn't ask when they stay on theirs."""
+    """Where no folder can be made on their drive, Fix says which games would go to another, and can leave those out."""
     import app
     import pygame
     from test_app import wait
     monkeypatch.setattr(app.App, "load", lambda self: None)
+    monkeypatch.setattr(arcade.os, "access", lambda *a: False)
     pygame.init()
     with tempfile.TemporaryDirectory(dir="/dev/shm") as drive:
         drive = Path(drive)
@@ -256,6 +258,70 @@ def test_asks_before_leaving_the_drive(box, monkeypatch):
         a = opened()
         a.act("ok"), wait(a)
         assert (drive / "fbneo/questj.zip").is_file() and not (R / "fbneo/questj.zip").exists()
+
+
+two = pytest.mark.skipif(not os.access("/dev/shm", os.W_OK) or os.stat("/dev/shm").st_dev == os.stat("/tmp").st_dev, reason="needs a second drive")
+
+
+@two
+@pytest.mark.parametrize("whole", [False, True])
+def test_makes_a_folder_on_their_drive(box, monkeypatch, whole):
+    """Games on another drive get an fbneo folder there, linked for them, whether roms/mame has a link in it or is one. Fix shows that first."""
+    import app
+    import pygame
+    from test_app import wait
+    monkeypatch.setattr(app.App, "load", lambda self: None)
+    pygame.init()
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as drive:
+        drive = Path(drive)
+        pack(drive / "mame/questj.zip", C)
+        pack(drive / "mame/slug.zip", C, BIOS1)
+        pack(R / "fbneo/quest.zip", A, B)                      # the parent game is only on the main drive
+        if whole:
+            (R / "mame").rmdir()
+        (R / "mame" if whole else R / "mame/roms").symlink_to(drive / "mame")
+        before = tree(drive), tree(R)
+        a = app.App(pygame.display.set_mode((640, 480)))
+        wait(a)
+        a.open_arcade(), wait(a)
+        a.act("ok"), a.draw()
+        assert not a.busy and (tree(drive), tree(R)) == before and not (drive / "fbneo").exists()
+        assert f"to {drive}/fbneo, on the drive" in a.dialog["text"] and "leave" not in a.dialog["text"] and [o[0] for o in a.dialog["options"]] == ["Fix", "Cancel"]
+        a.act("ok"), wait(a)
+        (link,) = [p for p in (R / "fbneo").iterdir() if p.is_symlink()]
+        assert link.resolve() == drive / "fbneo" and (drive / "fbneo/questj.zip").is_file() and not (drive / "mame/questj.zip").exists()
+        assert sorted(p.name for p in (R / "fbneo").iterdir() if not p.is_symlink()) == ["quest.zip"]
+        assert judge("fbneo", link / "questj.zip")["bad"] is None and (drive / "fbneo/quest.zip").is_file()
+        assert len([1 for s, p in arcade.games() if p.name == "questj.zip"]) == 1
+        changes = [h["file"] for h in core.history()]
+        core.undo(changes[-1])                                 # the first one, while the other still needs the folder
+        assert link.is_symlink() and any((drive / "fbneo").iterdir())
+        for f in changes[:-1]:
+            core.undo(f)
+        assert (tree(drive), tree(R)) == before and not link.is_symlink() and not (drive / "fbneo").exists()
+
+
+@two
+def test_new_folder_leaves_others_alone(box):
+    """A folder of that name with something in it isn't used. Without another drive nothing is linked, and a parent goes before its clones."""
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as drive:
+        drive = Path(drive)
+        put(drive / "fbneo/mine.txt")
+        pack(drive / "mame/questj.zip", C), pack(drive / "mame/quest.zip", A, B)
+        (R / "mame/roms").symlink_to(drive / "mame")
+        pack(drive / "more/sub/slug.zip", C, BIOS1), pack(drive / "more/sub/questj.zip", C), (R / "mame/more").symlink_to(drive / "more/sub")
+        lists = arcade.Lists()
+        g, other = (arcade.judge(lists, "mame", R / "mame" / n) for n in ("roms/questj.zip", "more/slug.zip"))
+        assert g["home"] == other["home"]                      # one folder for the whole drive
+        g["fix"](), other["fix"]()
+        assert (drive / "fbneo-2/slug.zip").is_file() and not (drive / "more/fbneo").exists()
+        assert (drive / "fbneo-2/questj.zip").is_file() and [p.name for p in (drive / "fbneo").iterdir()] == ["mine.txt"]
+    pack(R / "mame/questj.zip", C), pack(R / "mame/quest.zip", A, B)
+    g = judge("mame", R / "mame/questj.zip")
+    assert g["home"] is None and g["far"] is None and g["after"] > 1
+    done = []
+    arcade.fix_all([g | {"fix": lambda: done.append("clone"), "title": "a"}, {"fix": lambda: done.append("parent"), "after": 1, "title": "b"}])
+    assert done == ["parent", "clone"]
 
 
 def test_doctor(box):
