@@ -278,8 +278,9 @@ class Change:
         self.steps.append(step)
         write_atomic(self.file, json.dumps({"title": self.title, "time": time.time(), "steps": self.steps}, indent=1).encode())
 
-    def write(self, path, data):
-        """A new file. Anything already there is put aside first. A linked file stays a link, and changes where it really is."""
+    def write(self, path, data, when=None):
+        """A new file. Anything already there is put aside first. A linked file stays a link, and changes where it really is.
+        when: the date it gets, for a save. The player goes on to use it, so undo only takes it away while it's unchanged."""
         path = Path(path)
         if path.is_symlink():
             path = real(path)
@@ -287,8 +288,10 @@ class Change:
                 raise Problem(f"{path.name} is on a drive that isn't there now.")
         if path.exists():
             self.keep(path)
-        self.note(do="file", path=str(path), size=len(data))
+        self.note(do="file", path=str(path), size=len(data), **({"mtime": int(when)} if when else {}))
         write_atomic(path, data)
+        if when:
+            os.utime(path, (when, when))
 
     def copy(self, src, dst):
         """A copy the player goes on to use (a save), so undo only takes it away while it's unchanged."""

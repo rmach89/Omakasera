@@ -234,6 +234,25 @@ updates_dlc/saves
 - `updates_dlc/saves` is only where you drop saves off. The app puts them in Batocera's own `/userdata/saves`, in the right system's folder and with the name the emulator expects.
 - **Saves:** `.sav` and `.srm` for GB, GBC, GBA, NES, SNES and DS, and PS1 memory cards. A save that's already there is put aside, and Undo brings it back. Save states don't work in another emulator.
 
+### Saves in another emulator
+
+You changed a game's emulator and your progress is gone? It's still where the old one kept it. **Your own games** then shows **Saves in another emulator**, with the games that have a save where the emulator they start in now doesn't look.
+
+| System | Between |
+|---|---|
+| PS1 | RetroArch and DuckStation |
+| N64 | RetroArch and Mupen64Plus. Controller Pak saves aren't copied, TPak2Game is for those |
+| DS | melonDS, melonDS DS and DeSmuME |
+| GameCube, Wii | Dolphin and RetroArch's Dolphin |
+| ScummVM | The folder from before Batocera 42 and the one it uses now |
+
+- You see both saves with their dates, and where the copy goes. You choose, also when only one is newer.
+- It copies. The save it came from stays, the one it replaces is put aside, and Undo brings that back. If you've played on since, Undo leaves your progress alone.
+- For DuckStation, save once in the game there first, so that it makes a memory card for it. A card that other games are on too is never replaced.
+- Save states stay behind: they only work in the emulator that made them.
+
+Tested on a real Batocera with made-up saves, and by reading the emulators' source. No real emulator has loaded a copied save there yet.
+
 ### Why won't this game start?
 
 Under **Help**. It checks one game for missing or damaged files, unfinished copies, disc tracks with the wrong name, file types Batocera doesn't take, an emulator that's gone, a full drive, and missing BIOS files. Arcade and laserdisc games are compared with what their emulator needs. For those it asks Batocera's own checker.
@@ -316,7 +335,7 @@ Keep your games, updates, DLC and texture packs wherever you like and link them 
 - While a PS1 or PS2 game runs from a disc, the same goes for DuckStation or PCSX2. The tick adds one file and one name to that system's list.
 - Disc games you shrink or make ready: the new file takes the place of the old one.
 - In the N64 emulator's settings, whether HD textures are on.
-- Patched copies of games, games you copy from your cartridges and discs, and saves you bring over.
+- Patched copies of games, games you copy from your cartridges and discs, and saves you bring over or copy from one emulator to another.
 - Launch files, and folders and files that were moved or renamed for a PC game or port.
 - In Cemu's settings, one extra game folder.
 - In EmulationStation's own list of controllers, the profile of a controller you set up here.

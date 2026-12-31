@@ -211,6 +211,13 @@ READERS = {"ps2": (playstation2, ".iso .chd .cso .bin"), "psx": (playstation2, "
            "3ds": (nintendo3ds, ".3ds .cci .cxi .app"), "n64": (n64, ".z64 .n64 .v64 .zip"), "nes": (nes, ".nes .unf .unif .zip")}
 
 
+def of(read, path):
+    """What one of the readers makes of a file, or None when it can't be read."""
+    with contextlib.suppress(OSError, ValueError, struct.error, zlib.error, subprocess.SubprocessError, zipfile.BadZipFile, NotImplementedError, RuntimeError):
+        return read(path)
+    return None
+
+
 def library(system):
     """[{"name", "path", "id"}] of the games on this computer whose ID could be read."""
     folder, extensions = core.systems().get(system, (core.ROMS / system, set()))
@@ -222,9 +229,7 @@ def library(system):
         for name in files:
             path = here / name
             if path.suffix.lower() in good and not (sheets and path.suffix.lower() == ".bin"):
-                game = None
-                with contextlib.suppress(OSError, ValueError, struct.error, zlib.error, subprocess.SubprocessError, zipfile.BadZipFile, NotImplementedError, RuntimeError):
-                    game = read(path)
+                game = of(read, path)
                 if game:
                     found.append({"name": core.nice(name), "path": str(path), "id": game})
                 else:
