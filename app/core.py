@@ -3,6 +3,7 @@
 import contextlib
 import functools
 import fcntl
+import http.client
 import json
 import os
 import re
@@ -244,20 +245,32 @@ def walk(folder, depth=4, links=True):
 
 
 # ---------------------------------------------------------------- the game menu
+RELOADED = [0]                  # when the menu was last asked to read its lists again
+
+
 def menu_call(path, body=None, kind="text/plain", timeout=20):
     """Ask EmulationStation something. Returns its status, or None when it isn't there."""
+    if path == "/reloadgames":
+        RELOADED[0] = time.time()
+    return menu_read(path, body, kind, timeout)[0]
+
+
+def menu_read(path, body=None, kind="text/plain", timeout=20):
+    """The same, with what it answers: (status, bytes)."""
     try:
         with urllib.request.urlopen(urllib.request.Request(MENU + path, body, {"Content-Type": kind}), timeout=timeout) as r:
-            return r.status
+            return r.status, r.read()
     except urllib.error.HTTPError as e:
-        return e.code
-    except (OSError, ValueError) as e:
+        return e.code, b""
+    except (OSError, ValueError, http.client.HTTPException) as e:
         log(f"menu {path}: {e!r}")
-        return None
+        return None, b""
 
 
 def check_idle():
-    if menu_call("/runningGame", timeout=3) == 200:
+    """Opened from Ports, Omakasera is itself the game that's running."""
+    status, data = menu_read("/runningGame", timeout=3)
+    if status == 200 and not re.search(rb'"path"\s*:\s*"[^"]*/Omakasera\.sh"', data):
         raise Problem("A game is running. Close it first, then try again.")
 
 

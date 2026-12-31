@@ -92,7 +92,7 @@ install() {
         mkdir "$TMP/new" && tar -xzf "$TMP/omakasera.tar.gz" -C "$TMP/new" || fail "The download is damaged. Try again."
         FROM=$(echo "$TMP"/new/*/app)
     fi
-    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py switch2gc.py starters.py slot2.py threeds.py patches.py saves.py moves.py carts.py drive.py playdisc.py packs.py sony.py images.py arcade.py laserdisc.py firmware.py winparts.py tools.py doctor.py hook.sh helpers-licenses.txt raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
+    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py switch2gc.py starters.py slot2.py threeds.py patches.py saves.py moves.py versions.py carts.py drive.py playdisc.py packs.py sony.py images.py arcade.py laserdisc.py firmware.py winparts.py tools.py doctor.py hook.sh last.sh helpers-licenses.txt raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
         [ -s "$FROM/$f" ] || fail "$f is missing from the download."
     done
     python3 - "$FROM" <<'CHECK' || fail "The download is damaged. Try again."
@@ -113,7 +113,7 @@ CHECK
     if from_bua; then echo bua; else echo github; fi > "$APP/installed-from"    # who updates it
     cp "$APP/service.sh" "$SERVICE" || fail "The service couldn't be written."
     rm -f "$APP/title.ttf" "$APP/title-font-license.txt"    # from version 1.1
-    chmod a+x "$APP/run.sh" "$APP/hook.sh" "$SERVICE"
+    chmod a+x "$APP/run.sh" "$APP/hook.sh" "$APP/last.sh" "$SERVICE"
     batocera-services enable omakasera
     batocera-services start omakasera
     [ -L /usr/share/applications/omakasera.desktop ] || bash "$SERVICE" start
@@ -147,7 +147,7 @@ uninstall() {
         batocera-services disable omakasera
         rm -f "$SERVICE"
     fi
-    rm -f /usr/share/applications/omakasera.desktop "$SYSTEM/scripts/omakasera"
+    rm -f /usr/share/applications/omakasera.desktop "$SYSTEM/scripts/omakasera" /var/run/emulationstation/scripts/game-end/omakasera.sh
     rm -f "$SYSTEM/configs/switch2-gamecube/omakasera.json"    # another app may have its own list in there
     rmdir "$SYSTEM/configs/switch2-gamecube" 2>/dev/null
     for f in /usr/bin/duckstation-qt /usr/bin/duckstation-nogui /usr/pcsx2/bin/pcsx2-qt; do    # only if a disc game was cut off

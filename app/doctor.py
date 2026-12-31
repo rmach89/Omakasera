@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Why won't this game start? Looks for the usual causes. It only reads, apart from putting back an emulator choice."""
+import ast
+import functools
+import hashlib
 import os
 import re
 import shutil
@@ -16,7 +19,23 @@ import patches
 
 BIOS = os.environ.get("OMK_BIOS_TOOL", "/usr/bin/batocera-systems")
 LOGS = [core.USERDATA / "system/logs" / f"es_launch_{x}.log" for x in ("stderr", "stdout")]
+WHOLE = core.USERDATA / "system/logs/batocera-launch.log"
+KEPT_LOGS = core.DATA / "last-game"
+INFO = Path(os.environ.get("OMK_CORE_INFO", "/usr/share/libretro/info"))
+REFUSED = {"MissingEmulator": "Its emulator isn't in this Batocera.", "UnknownEmulator": "It doesn't know the emulator this game is set to.",
+           "MissingCore": "The core this game is set to isn't in this Batocera.", "InvalidConfiguration": "Something in the game's settings or launch file isn't right.",
+           "BadCommandLineArguments": "It didn't know what to start.", "UnexpectedEmulatorExit": "The emulator stopped unexpectedly."}
+CRASHES = {4, 6, 7, 8, 11}      # the signals of a program that broke, not of one that was closed
+# what Batocera looks for before it starts DuckStation
+PS1 = {f"scph{n}.bin" for n in ("100", "101", "102a", "102b", "1000", "1001", "1002", "3000", "3500", "5500", "5501", "5502", "5552", "7000", "7001",
+                                "7002", "7003", "7501", "7502", "9002")} | {"psxonpsp660.bin", "ps1_rom.bin"}
 ARCADE = ("mame", "fbneo", "neogeo", "naomi", "naomi2", "atomiswave", "cps1", "cps2", "cps3", "model2", "model3", "hikaru", "triforce")
+# the time and place in front of a line, as Batocera 42 and 44 write them
+STAMP = re.compile(r"^\[?(?:\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d\S*\s+(?:\[?[A-Z]+\s*\]?\s+\([^)]*\):?\S*\s*)?")
+MARKS = re.compile(r"^(?:\[(?:stderr|stdout|(?:libretro )?(?:ERROR|WARN|WARNING|INFO))\]:?\s*)+")
+# what RetroArch says after the real reason, and what cores say while all is well
+VAGUE = re.compile(r"Failed to load content\W*$|Fatal error received in", re.I)
+CHATTER = re.compile(r"\[Environ\]|GET_VARIABLE|not implemented", re.I)
 WORRY = re.compile(r"\b(error|failed|cannot|can't|couldn't|unable|missing|not found|no such file|invalid|unsupported|exception)\b", re.I)
 
 
@@ -45,16 +64,70 @@ def systems():
     return sorted(((s, names.get(s, s)) for s in found), key=lambda x: x[1].lower())
 
 
-def last_played():
-    """(system, game) of the newest start, from Batocera's own log."""
-    text = "".join(f.read_text(errors="replace") for f in LOGS if f.is_file() and f.stat().st_size < 5 << 20)
+def tail(file, size=2 << 20):
+    try:
+        with file.open("rb") as f:
+            f.seek(max(0, file.stat().st_size - size))
+            return f.read().decode(errors="replace")
+    except OSError:
+        return ""
+
+
+def last_start():
+    """The newest start of a game, from Batocera's own logs: {"system", "game", "folder" with the logs, "errors": the text of the error log,
+    "trouble": (what happened, a line about it, whether that line is all there is to say) or None, "ended": whether it surely ended as it should}. Opened from Ports, Omakasera is itself the
+    last thing that was started, and Batocera only keeps one log, so last.sh keeps the one before."""
     here = core.systems()
-    for m in re.finditer(rf"['\"]({re.escape(str(core.ROMS))}/[^'\"\n]+)['\"]", text):
-        path = Path(m[1])
-        if path.exists():
-            system = next((s for s, (folder, _) in here.items() if path != folder and path.is_relative_to(folder)), None)
-            if system:
-                return system, path
+    for folder in (LOGS[0].parent, KEPT_LOGS):
+        errors, out, whole = (folder / f.name for f in (*LOGS, WHOLE))
+        said = tail(out)
+        # Batocera 44 and newer also write everything to a log of their own; the other one stops after 300 lines
+        if whole.is_file() and whole.stat().st_mtime >= max((f.stat().st_mtime for f in (out, errors) if f.is_file()), default=0) - 5:
+            said = tail(whole) + said
+        wrong = tail(errors)
+        for m in re.finditer(rf"""(['"])({re.escape(str(core.ROMS))}/[^\n]+?)\1""", said + wrong):
+            path = Path(m[2])
+            if path.name == "Omakasera.sh":
+                break
+            system = next((s for s, (home, _) in here.items() if path != home and path.is_relative_to(home)), None)
+            if system and path.exists():
+                return {"system": system, "game": path, "folder": folder, "errors": wrong, "trouble": (went := trouble(said, wrong)),
+                        "ended": not went and bool(re.search(r"Exiting (?:configgen|batocera-launch) with status 0\b", said))}
+    return None
+
+
+def last_played():
+    last = last_start()
+    return last and (last["system"], last["game"])
+
+
+def complaint(text, game, ended=False):
+    """The line of an emulator's error log that says most: one that names the game, or else the last one that isn't vague. Emulators
+    grumble about small things too, so of a start that ended as it should only a line about the game or its BIOS counts."""
+    lines = [MARKS.sub("", STAMP.sub("", line).strip()) for line in text.splitlines()]
+    lines = [x for x in lines if WORRY.search(x) and not CHATTER.search(x)]
+    clear = [x for x in lines if not VAGUE.search(x)]
+    own = [x for x in clear if game.stem.lower() in x.lower()]
+    if ended:
+        clear = lines = [x for x in clear if re.search(r"\b(bios|firmware)\b", x, re.I)]
+    return next((some[-1][:160] for some in (own, clear, lines) if some), None)
+
+
+def trouble(said, wrong):
+    """How a start went wrong, from what Batocera's launcher wrote. None when it ended as it should, or when that isn't known."""
+    if m := re.findall(r"^[\s|]*(?:[\w.]+\.)?BatoceraException: (.+)$", wrong, re.M):
+        return "Batocera couldn't start it last time", f"It said: {m[-1].strip()}", True
+    if m := re.findall(rf"^[\s|]*(?:[\w.]+\.)?({'|'.join(REFUSED)})(?:: (.+))?$", wrong, re.M):
+        return "Batocera couldn't start it last time", REFUSED[m[-1][0]] + (f" It said: {m[-1][1].strip()}" if m[-1][1] else ""), True
+    if re.search(r"(?:configgen|batocera-launch) exception", wrong):
+        return "Batocera couldn't start it last time", "Its own launcher stopped with an error. That's no fault of the game.", False
+    ended = re.findall(r"Exiting (?:configgen|batocera-launch) with status (-?\d+)", said)
+    signal = re.findall(r"terminated by signal \([^)\n]*?(\d+)\)", said)
+    code = int(ended[-1]) if ended else 0
+    if signal and int(signal[-1]) in CRASHES or code - 128 in CRASHES:
+        return "The emulator crashed last time", "Some emulators also do that when you close a game. If you didn't close it, try another emulator for this game.", False
+    if code:
+        return "It ended with an error last time", f"The emulator gave error {code}. If you closed the game yourself, that means nothing.", False
     return None
 
 
@@ -120,14 +193,111 @@ def damaged(path):
     return None
 
 
-def bios(system):
-    """[(missing or wrong, file)] from Batocera's own checker, which knows them all."""
+@functools.lru_cache(2)
+def _known_bios(tool, _):
+    try:
+        for node in ast.parse(Path(tool).read_text(errors="replace")).body:
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "systems":
+                return ast.literal_eval(node.value)
+    except (OSError, ValueError, SyntaxError) as e:
+        core.log(f"{tool}: {e!r}")
+    return {}
+
+
+def known_bios(system):
+    """{file: its entries} from the list inside Batocera's checker. It's only read, never run. Empty when it's written another way."""
+    out = {}
+    try:
+        for entry in _known_bios(BIOS, Path(BIOS).stat().st_mtime_ns)[system]["biosFiles"]:
+            out.setdefault(entry["file"], []).append(entry)
+    except (OSError, KeyError, TypeError, AttributeError):
+        return {}
+    return out
+
+
+def core_asks(name):
+    """{file: whether the core can't do without} from the description that comes with a RetroArch core."""
+    try:
+        text = (INFO / f"{name}_libretro.info").read_text(errors="replace")
+    except OSError:
+        return {}
+    said = dict(re.findall(r'^\s*(firmware\d+_(?:path|opt))\s*=\s*"?([^"\n]*?)"?\s*$', text, re.M))
+    return {f"bios/{v}": said.get(k.replace("_path", "_opt"), "").lower() == "false" for k, v in said.items() if k.endswith("_path") and v}
+
+
+def own_bios(system, emulator):
+    """For emulators that don't start at all without one: (its name, what it needs, whether that's there). None for others."""
+    folder = core.USERDATA / "bios"
+    if emulator == "duckstation":
+        names = {f.name.lower() for f in folder.iterdir()} if folder.is_dir() else set()
+        return "DuckStation", "a PS1 BIOS in the bios folder, such as scph5501.bin", bool(names & PS1)
+    if emulator == "pcsx2":
+        there = (folder / "ps2").iterdir() if (folder / "ps2").is_dir() else ()
+        return "PCSX2", "a PS2 BIOS in bios/ps2", any(f.is_file() and 4 << 20 <= f.stat().st_size <= 8 << 20 for f in there)
+    if emulator == "xemu" and system == "xbox":
+        gone = [n for n in ("mcpx_1.0.bin", "Complex_4627.bin") if not (folder / n).is_file()]
+        return "xemu", f"{' and '.join(gone)} in the bios folder", not gone
+    return None
+
+
+def bios(system, emulator=None, name=None):
+    """What's up with the BIOS files, from Batocera's own checker, for the emulator the game starts in:
+    {"needed": missing, and the emulator asks for them, "gone": missing, "wrong": another version, "alone": what own_bios says}"""
     try:
         text = subprocess.run([BIOS, "--filter", system], capture_output=True, text=True, errors="replace", timeout=60).stdout
     except (OSError, subprocess.TimeoutExpired):
-        return []
+        text = ""
     block = re.search(rf"^> {re.escape(system)}$\n(.*?)(?=^> |\Z)", text, re.M | re.S)
-    return re.findall(r"(MISSING|UNTESTED)\s.*?((?:bios|saves|system|roms)/\S.*)$", block[1] if block else "", re.M)
+    lacking = re.findall(r"(MISSING|UNTESTED)\s.*?((?:bios|saves|system|roms)/\S.*)$", block[1] if block else "", re.M)
+    known, asks = known_bios(system), core_asks(name) if emulator == "libretro" and name else {}
+    # the checker lists what any emulator of the system could use
+    if emulator:
+        def used(file):
+            entries = known.get(file) or [{}]
+            return any(e.get("emulator", emulator) == emulator and (not name or e.get("core", name) == name) for e in entries)
+        lacking = [x for x in lacking if used(x[1])]
+    if any(f in asks for f in known or [f for _, f in lacking]):
+        lacking = [x for x in lacking if x[1] in asks]
+    gone, alone = [f for k, f in lacking if k == "MISSING"], own_bios(system, emulator)
+    return {"needed": [f for f in gone if asks.get(f)] if not alone else [], "gone": [f for f in gone if not asks.get(f)] if not alone else [],
+            "wrong": [f for k, f in lacking if k == "UNTESTED"], "alone": alone, "known": known, "missing": gone}
+
+
+def misnamed(files, known):
+    """[(file, where it should be)] for missing BIOS files that are there under another name, or in another folder. Batocera knows them by checksum."""
+    want = {}
+    for f in files:
+        for entry in known.get(f, ()):
+            sums = entry.get("md5") or ()
+            if "zippedFile" not in entry:
+                want |= {s.lower(): f for s in ([sums] if isinstance(sums, str) else sums)}
+    out, looked = {}, 0
+    for folder, names in core.walk(core.USERDATA / "bios", 2) if want else ():
+        for path in (folder / n for n in names):
+            if len(out) == len(files) or looked >= 400:
+                return list(out.items())
+            try:
+                if not 0 < path.stat().st_size <= 8 << 20:
+                    continue
+                looked += 1
+                target = want.get(hashlib.md5(path.read_bytes(), usedforsecurity=False).hexdigest())
+            except OSError:
+                continue
+            if target and target not in out.values():
+                out[path] = target
+    return list(out.items())
+
+
+def rename_bios(found):
+    def go():
+        with core.change("BIOS names") as this:
+            for path, target in found:
+                to = core.USERDATA / target
+                if not to.exists():
+                    to.parent.mkdir(parents=True, exist_ok=True)
+                    this.copy(path, to)
+        return "The BIOS files have the right names now"
+    return go
 
 
 def look(system, game, ports=(), progress=lambda text: None):
@@ -178,12 +348,21 @@ def look(system, game, ports=(), progress=lambda text: None):
             return "It uses Batocera's usual emulator now"
         say(True, "Its emulator isn't in this Batocera", f"It's set to {emulator}{f', {name}' if name else ''}. Choose this to use the usual one.", reset)
     progress("Checking the BIOS files...")
-    lacking = bios(system)
-    wrong, gone = [f for k, f in lacking if k == "UNTESTED"], [f for k, f in lacking if k == "MISSING"]
+    files = bios(system, emulator, name)
+    short = lambda some: f"{', '.join(some[:4])}{'...' if len(some) > 4 else ''}"
+    needed, gone, alone = files["needed"], files["gone"], files["alone"]
+    if found := misnamed([] if alone and alone[2] else files["missing"], files["known"]):
+        say(bool(alone), "A BIOS file has the wrong name" if len(found) == 1 else "Some BIOS files have the wrong name",
+            f"{found[0][0].name} is really {found[0][1].removeprefix('bios/')}. Choose this to add a copy with the right name.", rename_bios(found))
+        needed, gone = ([f for f in some if f not in {to for _, to in found}] for some in (needed, gone))
+    if alone and not alone[2] and not found:
+        say(True, "It needs a BIOS that isn't there", f"{alone[0]} doesn't start without {alone[1]}. It has to come from your own console.")
+    if needed:
+        say(False, "Its emulator asks for a BIOS that isn't there", f"{short(needed)}{'. Which one can depend on where the game was sold' if len(needed) > 1 else ''}.")
     if gone:
-        say(False, f"{len(gone)} BIOS file{'s aren' if len(gone) > 1 else ' isn'}'t there", f"Not every game needs them all: {', '.join(gone[:4])}{'...' if len(gone) > 4 else ''}")
-    if wrong:
-        say(False, "A BIOS file is another version", f"Batocera doesn't know this one: {', '.join(wrong[:3])}")
+        say(False, f"{len(gone)} BIOS file{'s aren' if len(gone) > 1 else ' isn'}'t there", f"Not every game needs them all: {short(gone)}")
+    if files["wrong"]:
+        say(False, "A BIOS file is another version", f"Batocera doesn't know this one: {short(files['wrong'])}")
     if shutil.disk_usage(core.USERDATA).free < 300_000_000:
         say(True, "The drive is full", "Emulators can't start or save without some free space.")
     for name, line in laserdisc.problems(system, game) if system in ("daphne", "singe") else ():
@@ -198,10 +377,13 @@ def look(system, game, ports=(), progress=lambda text: None):
         sure = False
     if system in ARCADE and not out and not sure:
         say(False, "Arcade games must match the emulator", "The same game exists in many versions. Try another emulator in the game's advanced options.")
-    if last_played() == (system, game):
-        lines = [x.strip() for x in LOGS[0].read_text(errors="replace").splitlines() if WORRY.search(x)] if LOGS[0].is_file() else []
-        if lines:
-            say(False, "What the emulator said last time", re.sub(r"^\S*\d{2}:\d{2}:\d{2}\S*\s*", "", lines[-1])[:160])
+    last = last_start()
+    if last and (last["system"], last["game"]) == (system, game):
+        went = last["trouble"]
+        if went:
+            out.insert(0, {"bad": False, "name": went[0], "line": went[1], "fix": None, "tag": "LAST TIME"})
+        if not (went and went[2]) and (line := complaint(last["errors"], game, last["ended"])):
+            say(False, "What the emulator said last time", line)
     return sorted(out, key=lambda o: not o["bad"])
 
 
