@@ -100,6 +100,7 @@ class App:
         self.games = {}
         self.lists, self.copies, self.country = {}, [], None    # the menu's lists, games in several versions, and whose to keep
         self.running, self.dirty = True, True
+        self.version = f"v{update.version()}"
         self.newer, self.again = None, False                   # a newer release; whether to open again after closing
         threading.Thread(target=lambda: setattr(self, "newer", update.newer_version()), daemon=True).start()
         self.resize()
@@ -1489,6 +1490,7 @@ class App:
             self.hints([("e", "Enter", "PRESS" if self.writer else "SELECT", "ok"), ("s", "Esc", "BACK", "back")])
         else:
             self.hints([("e", "Enter", "START", "ok"), ("s", "Esc", "QUIT", "back")])
+            self.text(self.version, self.W - 78 - self.width("MOVE", 10, "pixel") - 24, self.H - 31, 10, CREAM, "pixel", align="right")
         pygame.display.flip()
 
     def dim(self):
@@ -1534,8 +1536,6 @@ class App:
             if y < y0 + h - 34:
                 self.text(part, sx + side / 2, y, 13, INK, align="center")
             y += 18
-        if int(t * 1.6) % 2 and not self.busy:
-            self.text("PRESS START", sx + side / 2, y0 + h - 26, 10, CYAN, "pixel", align="center")
 
     def draw_page(self, page):
         self.text(self.fit(page["title"].upper(), 17, self.W - 90, "pixel"), 42, self.top + 17, 17, GOLD, "pixel")
