@@ -506,7 +506,7 @@ class App:
 
         def done():
             new = got["new"]
-            text = f"{o['pack']} {new['version']}, made by {o['maker']}|{core.size_text(new['size'])} from github.com/{o['page']}"
+            text = f"{o['pack']} {new['version']}, made by {o['maker']}|{core.size_text(new['size'])} from {packs.link(o['page']).removeprefix('https://')}"
             text += "|It replaces the pack that game has now. Undo brings the old one back." if o["have"] else ""
             text += "|This is a big one: it wants 8 GB of memory, and the first start can take minutes." if new["size"] > packs.BIG else ""
             self.ask(f"Get textures for {o['game']}?", text, ("Get it", lambda: (self.back_to("HD texture packs"), self.fetch_pack(o, new))), ("Cancel", None))
