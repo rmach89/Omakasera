@@ -86,7 +86,7 @@ def test_version_on_the_home_screen(monkeypatch):
         for tick in range(4):                                  # nothing asks for Start, which does nothing
             monkeypatch.setattr(a, "moving", lambda tick=tick: tick * .7)
             a.draw()
-        assert not any("PRESS START" in s[0] for s in seen)
+        assert not any("START" in s[0] for s in seen) and any(s[0] == "SELECT" for s in seen)
         shown, x, px = next(s for s in seen if s[0].startswith("v"))
         assert shown == f"v{(core.HERE / 'version.txt').read_text().strip()}"
         move = next(s for s in seen if s[0] == "MOVE")

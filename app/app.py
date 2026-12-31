@@ -1489,7 +1489,7 @@ class App:
         elif self.dialog or self.pages or self.writer:
             self.hints([("e", "Enter", "PRESS" if self.writer else "SELECT", "ok"), ("s", "Esc", "BACK", "back")])
         else:
-            self.hints([("e", "Enter", "START", "ok"), ("s", "Esc", "QUIT", "back")])
+            self.hints([("e", "Enter", "SELECT", "ok"), ("s", "Esc", "QUIT", "back")])
             self.text(self.version, self.W - 78 - self.width("MOVE", 10, "pixel") - 24, self.H - 31, 10, CREAM, "pixel", align="right")
         pygame.display.flip()
 
