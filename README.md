@@ -102,17 +102,24 @@ updates_dlc/<system>-content/textures
 
 For some games, Omakasera can fetch a pack for you: choose **HD texture packs**, then **Get packs from the internet**. It lists only packs for games you have, says who made it and how big it is, and downloads after you say yes.
 
-| Pack | Made by | Game |
-|---|---|---|
-| [SM64 Reloaded](https://github.com/GhostlyDark/SM64-Reloaded) | GhostlyDark | Super Mario 64 |
-| [OoT Reloaded](https://github.com/GhostlyDark/OoT-Reloaded) | GhostlyDark | Zelda: Ocarina of Time |
-| [MM Reloaded](https://github.com/GhostlyDark/MM-Reloaded) | GhostlyDark | Zelda: Majora's Mask |
-| [MK64 Reloaded](https://github.com/GhostlyDark/MK64-Reloaded) | GhostlyDark | Mario Kart 64 |
-| [SSB Reloaded](https://github.com/GhostlyDark/SSB-Reloaded) | GhostlyDark | Super Smash Bros. |
+| Pack | Made by | System | Game |
+|---|---|---|---|
+| [SM64 Reloaded](https://github.com/GhostlyDark/SM64-Reloaded) | GhostlyDark | N64 | Super Mario 64 |
+| [OoT Reloaded](https://github.com/GhostlyDark/OoT-Reloaded) | GhostlyDark | N64 | Zelda: Ocarina of Time |
+| [MM Reloaded](https://github.com/GhostlyDark/MM-Reloaded) | GhostlyDark | N64 | Zelda: Majora's Mask |
+| [MK64 Reloaded](https://github.com/GhostlyDark/MK64-Reloaded) | GhostlyDark | N64 | Mario Kart 64 |
+| [SSB Reloaded](https://github.com/GhostlyDark/SSB-Reloaded) | GhostlyDark | N64 | Super Smash Bros. |
+| [BK Reloaded](https://github.com/GhostlyDark/BK-Reloaded) | GhostlyDark | N64 | Banjo-Kazooie, menus and text only for now |
+| [BT Reloaded](https://github.com/GhostlyDark/BT-Reloaded) | GhostlyDark | N64 | Banjo-Tooie, menus and text only for now |
+| [RE2 Reloaded](https://github.com/GhostlyDark/RE2-Reloaded) | GhostlyDark | N64 | Resident Evil 2 |
+| [Super Mario Sunshine UHD](https://github.com/qashto/Super_Mario_Sunshine_UHD_Texture_Pack) | qashto and razius | GameCube | Super Mario Sunshine |
+| [Kirby Air Ride UHD](https://github.com/qashto/Kirby_Air_Ride_UHD_Texture_Pack) | qashto | GameCube | Kirby Air Ride, mostly City Trial |
+| [MKWii Reloaded](https://github.com/GhostlyDark/MKWii-Reloaded) | GhostlyDark | Wii | Mario Kart Wii |
+| [Contra 80s](https://github.com/TasticHacks/Contra80s) | Tastic | NES | Contra (USA). New art after 80s films, not a sharper original |
 
 - **None of these packs are ours, and we don't host any.** They come straight from the maker's own page, in the newest version there. All credit goes to them and the people they thank on their pages.
 - Made one of these and don't want it listed? [Open an issue](https://github.com/rmach89/Omakasera/issues) and it comes out.
-- It takes the HD version, 0.2 to 3.5 GB. The biggest ones want about 8 GB of memory, and the first start with a pack can take minutes.
+- They're 30 MB to 3.5 GB to download, and up to 3.5 GB on the drive. While it works, a pack needs several times its download in free space. The biggest want about 8 GB of memory, and the first start with a pack can take minutes.
 
 Batocera 42 and 43 have an option for N64 packs that never reaches GLideN64. Omakasera sets it there as well.
 

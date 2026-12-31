@@ -3,8 +3,12 @@ import hashlib
 import io
 import json
 import os
+import re
+import shutil
+import subprocess
 import threading
 import urllib.error
+import zipfile
 
 import core
 import packs
@@ -112,6 +116,89 @@ def test_a_page_that_points_elsewhere(plumber, monkeypatch):
     monkeypatch.setattr(packs, "SITE", "https://example.com/")
     with pytest.raises(core.Problem, match="no file"):
         packs.newest(packs.offers()[0])
+
+
+# what each maker's newest version was called, and where in it the textures start, looked at in December 2026
+REAL = {"BK Reloaded": ("bk-reloaded-v0.2.1-gliden64-png-hd.zip", "bk-reloaded-v0.2.1-gliden64-png-4k.zip"),
+        "BT Reloaded": ("bt-reloaded-v0.1.1-gliden64-png-hd.zip", "bt-reloaded-v0.1.1-gliden64-hts-hd.7z"),
+        "RE2 Reloaded": ("re2-reloaded-v2.0.0-png-hd.zip", "re2-reloaded-v2.0.0-png-4k.zip"),
+        "Super Mario Sunshine UHD": ("GMS.7z", "GMS_update.7z"), "Kirby Air Ride UHD": ("GKY.7z", "x.7z"),
+        "MKWii Reloaded": ("mkwii-reloaded-v0.2.0-dds.7z", "mkwii-reloaded-v0.2.0-png.zip"), "Contra 80s": ("Contra80s.zip", "Contra80s-Extras.zip")}
+
+
+def test_the_right_file_of_each_maker(monkeypatch):
+    made = {m[0]: m for m in packs.MADE}
+    assert set(REAL) | {"SM64 Reloaded", "OoT Reloaded", "MM Reloaded", "MK64 Reloaded", "SSB Reloaded"} == set(made)
+    for pack, (right, wrong) in REAL.items():
+        page, files = made[pack][4:]
+        monkeypatch.setattr(packs, "ask", lambda address, start=0, page=page: Reply(json.dumps({"tag_name": "v1", "assets": [
+            {"name": n, "browser_download_url": f"https://github.com/{page}/releases/download/v1/{n}", "size": 5} for n in (right, wrong)]}).encode()))
+        found = packs.newest({"pack": pack, "page": page, "files": files})
+        assert [p[0].rsplit("/", 1)[-1] for p in found["parts"]] == [right]
+        assert not re.search(files + "$", wrong)
+
+
+def pack_file(tmp_path, name, files):
+    """An archive like the maker's: a .7z when that's what they use."""
+    if name.endswith(".zip"):
+        return make_zip(tmp_path / name, files).read_bytes()
+    for f in files:
+        put(tmp_path / "src" / f, f)
+    subprocess.run([shutil.which("7z"), "a", str(tmp_path / name), "."], cwd=tmp_path / "src", check=True, capture_output=True)
+    return (tmp_path / name).read_bytes()
+
+
+def disc(name, system, code):
+    put(core.ROMS / system / name, code.encode() + bytes(200))
+
+
+def one(pack):
+    return next(o for o in packs.offers() if o["pack"] == pack)
+
+
+def bring(monkeypatch, pack, name, data):
+    monkeypatch.setattr(packs, "ask", lambda address, start=0: Reply(data[start:]))
+    return packs.bring(one(pack), {"version": "v1", "size": len(data), "parts": [(f"https://github.com/x/{name}", len(data), None)]}, lambda _: None, GO)
+
+
+@pytest.mark.skipif(not shutil.which("7z"), reason="needs 7z")
+def test_gamecube_and_wii_packs(tmp_path, monkeypatch):
+    """The makers' own folders, which Dolphin wouldn't all find: GMS/Textures/GMS, and one named after nothing."""
+    disc("Sunshine (Europe).iso", "gamecube", "GMSP01"), disc("Kart (USA).iso", "wii", "RMCE01")
+    sun = pack_file(tmp_path / "a", "GMS.7z", ["GMS/logo.png", "GMS/Textures/GMS/sky/tex1_64x64_3f21b963cd4409bf_5.dds", "GMS/Textures/GMS/sea/tex1_8x8_ab4bb41c505855fa_14.dds"])
+    kart = pack_file(tmp_path / "b", "mkwii-reloaded-v0.2.0-dds.7z", ["readme.txt", "MKWii Reloaded (DDS)/UI/tex1_64x64_3e48656ad157b887_14.dds", "MKWii Reloaded (DDS)/Tracks/tex1_8x8_091c5cc0d7f61573_14.dds"])
+    assert "in and on" in bring(monkeypatch, "Super Mario Sunshine UHD", "GMS.7z", sun)
+    assert "in and on" in bring(monkeypatch, "MKWii Reloaded", "mkwii-reloaded-v0.2.0-dds.7z", kart)
+    assert set(tree(textures.emulator_folder("gamecube"))) == {"GMS/sky/tex1_64x64_3f21b963cd4409bf_5.dds", "GMS/sea/tex1_8x8_ab4bb41c505855fa_14.dds",
+                                                              "RMC/UI/tex1_64x64_3e48656ad157b887_14.dds", "RMC/Tracks/tex1_8x8_091c5cc0d7f61573_14.dds"}
+    assert one("Super Mario Sunshine UHD")["have"] and one("MKWii Reloaded")["have"]
+    assert "gamecube.hires_textures=1" in core.CONF.read_text() and "wii.hires_textures=1" in core.CONF.read_text()
+    assert not list(core.content_folder("gamecube", "textures").iterdir())
+
+
+def test_a_disc_that_already_has_a_pack():
+    """Dolphin only looks at the folder with the whole ID when there is one, so the new pack has to go there."""
+    disc("Sunshine (USA).iso", "gamecube", "GMSE01")
+    assert (one("Super Mario Sunshine UHD")["id"], one("Super Mario Sunshine UHD")["have"]) == ("GMS", False)
+    put(textures.emulator_folder("gamecube") / "GMSE01/tex1_8x8_0123456789abcdef_14.dds")
+    assert (one("Super Mario Sunshine UHD")["id"], one("Super Mario Sunshine UHD")["have"]) == ("GMSE01", True)
+
+
+def test_a_nes_pack_goes_by_the_rom_itself(tmp_path, monkeypatch):
+    rom = b"NES\x1a" + bytes(12) + b"run and gun" * 99
+    what = hashlib.sha1(rom).hexdigest()
+    monkeypatch.setattr(packs, "MADE", tuple((*m[:3], what, *m[4:]) if m[0] == "Contra 80s" else m for m in packs.MADE))
+    put(core.ROMS / "nes/Contra (Japan).nes", b"NES\x1a" + bytes(99))
+    assert not [o for o in packs.offers() if o["system"] == "nes"]
+    put(core.ROMS / "nes/Soldiers.nes", rom)
+    textures.LIBRARY.clear()
+    archive = tmp_path / "Contra80s.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        for n, text in (("readme.txt", "hi"), ("screenshots/a.png", "x"), ("Contra (U) [!]/hires.txt", f"<ver>106\n<supportedRom>{what.upper()}\n"), ("Contra (U) [!]/a.png", "x")):
+            z.writestr("Contra80s-v1/" + n, text)
+    assert "in and on" in bring(monkeypatch, "Contra 80s", "Contra80s.zip", archive.read_bytes())
+    assert set(tree(textures.emulator_folder("nes"))) == {"Soldiers/hires.txt", "Soldiers/a.png"}
+    assert 'nes["Soldiers.nes"].core=mesen' in core.CONF.read_text() and one("Contra 80s")["have"]
 
 
 def test_from_the_couch(plumber, monkeypatch):

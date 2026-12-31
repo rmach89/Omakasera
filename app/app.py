@@ -497,7 +497,7 @@ class App:
             def items():
                 return [{"label": o["game"], "line": f"{o['pack']}, by {o['maker']}", "tag": textures.SYSTEMS[o["system"]], "tick": o["have"],
                          "act": lambda o=o: self.pick_pack(o)} for o in got["offers"]] or [
-                    {"label": "None for your games yet", "line": f"It knows packs for: {', '.join(p[0].split()[0] for p in packs.MADE)}", "tick": None}]
+                    {"label": "None for your games yet", "line": f"It knows {len(packs.MADE)} packs, for " + ", ".join(dict.fromkeys(textures.SYSTEMS[p[2]] for p in packs.MADE)), "tick": None}]
             self.show("Get packs", "Straight from the maker's own page", items)
         self.job(lambda: got.update(offers=packs.offers()), done, "Looking at your games...")
 
