@@ -63,7 +63,7 @@ def plain(name):
 def scan():
     """[{"path", "name", "systems", "game": (system, path) or None, "state": new|in|bad, "why"}]"""
     out, seen, lists = [], patches.load(SEEN), None
-    for path in sorted(DROP.rglob("*")) if DROP.is_dir() else ():
+    for path in sorted(core.everything(DROP)) if DROP.is_dir() else ():
         ending = path.suffix.lower()
         if not path.is_file() or path.name.startswith((".", "_")):
             continue

@@ -78,7 +78,7 @@ def xbox():
 def fix_xbox(game, keep, say, stop):
     """Take the game part out of a full copy, under the same name."""
     core.check_idle()
-    path = Path(game["path"])
+    path = core.real(game["path"])                             # a linked game is made ready on its own drive, and stays linked
     new = path.with_name(f".{core.SLUG}.iso")
     try:
         with path.open("rb") as f, new.open("w+b") as out:
@@ -132,10 +132,12 @@ def xbox_folders():
     """[{"path", "name", "size"}] of games that are loose files, which xemu can't start."""
     here, out = core.systems(), []
     root = here["xbox"][0] if "xbox" in here else None
-    for d in sorted(root.iterdir()) if root and root.is_dir() else ():
+    top = sorted(root.iterdir()) if root and root.is_dir() else []
+    linked = [d for d in top if d.is_symlink() and d.is_dir() and not any(f.name.lower() == "default.xbe" for f in d.iterdir())]     # folders of games on another drive
+    for d in [*top, *(x for d in linked for x in sorted(d.iterdir()))]:
         spots = [d, *(x for x in sorted(d.iterdir()) if x.is_dir())] if d.is_dir() and not d.is_symlink() and not d.name.startswith(".") else []
         if home := next((x for x in spots if any(f.name.lower() == "default.xbe" for f in x.iterdir())), None):
-            if not (root / f"{d.name}.iso").exists():
+            if not d.with_name(f"{d.name}.iso").exists():
                 out.append({"path": str(home), "top": str(d), "name": core.nice(d.name), "size": sum(f.stat().st_size for f in home.rglob("*") if f.is_file())})
     return out
 
@@ -278,6 +280,8 @@ def scan():
                 if parts and any("/" in p or p.lower() not in low or owned.count(p.lower()) > 1 for p in parts) or not parts and (f in sheets or f.lower() in owned):
                     continue
                 names = [n for n in files if n.lower() in {p.lower() for p in parts}]
+                if any((where / n).is_symlink() for n in names):
+                    continue
                 size = sum((where / n).stat().st_size for n in (f, *names))
                 if size > PIECE and opens(system, f):
                     out.append({"system": system, "path": str(path), "name": core.nice(f) + (f" (Disc {d[2]})" if (d := discs.disc_number(stem)) else ""),

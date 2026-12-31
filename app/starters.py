@@ -101,10 +101,12 @@ class Tree:
     """One system's folder, read once: {folder: {lowercase name: real name}}, and which of them are folders."""
 
     def __init__(self, root, depth=5):
-        self.root, self.names, self.dirs = Path(root), {}, set()
-        for here, dirs, files in os.walk(self.root):
-            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        self.root, self.names, self.dirs, new = Path(root), {}, set(), core.fresh(root)
+        for here, dirs, files in os.walk(self.root, followlinks=True):
             at = Path(here)
+            near, files = len(at.parts) - len(self.root.parts) < 2, [f for f in files if core.there(here, f)]    # links as in core.walk
+            dirs[:] = sorted((d for d in dirs if not d.startswith(".")), key=lambda d: (os.path.islink(at / d), d))
+            dirs[:] = sorted(d for d in dirs if new(at / d, near))
             self.dirs.add(at)
             self.dirs.update(at / d for d in dirs)
             self.names[at] = {n.lower(): n for n in dirs + sorted(files)}
@@ -338,7 +340,7 @@ def uqm(system, t):
                 content = bool(re.fullmatch(r"uqm-.*-content\.uqm", low))
                 main = main or content
                 home = t.root / ("packages" if content else "addons")
-                if d != home and (content or home not in d.parents):
+                if d != home and (content or home not in d.parents) and not (home / real).exists():
                     ops.append(("move", d / real, home / real))
     if not main:
         return []
@@ -515,7 +517,7 @@ def fix(items):
                 elif not a.exists() and b.exists() or b.exists() and a.samefile(b):
                     continue                                   # a drive that doesn't tell upper and lower case apart
                 else:
-                    this.move(a, b)
+                    this.put(a, b)
                     left.add(a.parent)
             for folder in left:
                 if folder.is_dir() and folder != core.systems()[i["system"]][0] and not any(folder.iterdir()):

@@ -87,8 +87,7 @@ def contents(path):
     if path.is_file() and path.suffix.lower() not in ARCHIVES:
         return [(path.name, path.stat().st_size)]
     if path.is_dir():
-        return [((Path(r) / f).relative_to(path).as_posix(), (Path(r) / f).stat().st_size)
-                for r, _, files in os.walk(path) for f in files if not (Path(r) / f).is_symlink()]
+        return [(f.relative_to(path).as_posix(), f.stat().st_size) for f in core.everything(path) if not f.is_symlink()]
     if path.suffix.lower() in (".zip", ".hdn"):
         try:
             with zipfile.ZipFile(path) as z:
@@ -350,7 +349,7 @@ def pcsx2_name(serial, _cache={}):
 
 def has(system, game, off=False):
     folder = home_of(system, game, off)
-    return folder.is_file() or folder.is_dir() and any(files for _, _, files in os.walk(folder))
+    return folder.is_file() or folder.is_dir() and any(True for _ in core.everything(folder))
 
 
 def pack_key(path):
@@ -370,6 +369,7 @@ def add(pack, games, progress=lambda percent: None):
             games = {game + CACHED: inside}
     names = ", ".join(pack.get("titles", {}).get(g, g) for g in games)
     key = pack_key(path) if path.is_file() else None
+    stays = path.is_symlink() or core.drive(path) != core.drive(emulator_folder(system))    # on another drive: linked to, not moved
     try:
         with core.change(f"Texture pack: {names}") as this:
             if archive:
@@ -390,18 +390,20 @@ def add(pack, games, progress=lambda percent: None):
                     if has(system, game):
                         this.keep(home)                        # another pack for this game: put aside, back with undo
                     else:
-                        shutil.rmtree(home)
+                        core.delete(home)
                 if archive:
                     this.tree(home)
                     home.parent.mkdir(parents=True, exist_ok=True)
                     shutil.move(source, home)
+                elif path.is_symlink() and not source.is_symlink():
+                    this.link(source, home)                    # what a link leads to stays where it is
                 else:
-                    this.move(source, home)
+                    this.put(source, home)
             turn_on(this, system, games)
     finally:
         shutil.rmtree(STAGING, ignore_errors=True)
-    if key:
-        remember(key, {"system": system, "games": list(games)})
+    if key or stays and path.exists():
+        remember(key or pack_key(path), {"system": system, "games": list(games)})
     needs = {"ps2": "pcsx2", "gamecube": "dolphin", "wii": "dolphin", "psp": "ppsspp", "3ds": "azahar", "psx": "duckstation"}.get(system)
     if needs and (now := core.emulator_of(system)[0]) and not now.startswith(needs) and (now == "libretro" or system == "psx"):
         if system == "psx":
@@ -535,7 +537,7 @@ def switch(item, on):
     with core.change(f"Textures {'on' if on else 'off'}: {item['title']}") as this:
         source, dest = (a, b) if on else (b, a)
         if dest.exists() and not any(f for _, _, f in os.walk(dest)):
-            shutil.rmtree(dest)                                # an empty folder PCSX2 made
+            core.delete(dest)                                  # an empty folder PCSX2 made
         this.move(source, dest)
         if on:
             turn_on(this, system, [game])
@@ -544,8 +546,5 @@ def switch(item, on):
 def remove(item):
     core.check_idle()
     folder = (off_folder if item["off"] else emulator_folder)(item["system"], item["game"]) / item["game"]
-    if folder.is_file():
-        folder.unlink()
-    else:
-        shutil.rmtree(folder)
+    core.delete(folder)
     core.log(f"removed {folder}")

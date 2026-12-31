@@ -50,9 +50,28 @@ def log(text):
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {text}\n")
 
 
-def write_atomic(path, data):
+def near(path):
+    """The path itself, or the nearest folder above it that's there."""
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    return next(p for p in (path, *path.parents) if p.exists())
+
+
+def drive(path):
+    """Which drive something is on, or will be. For a link that's the drive it leads to."""
+    return near(path).stat().st_dev
+
+
+def real(path):
+    return Path(os.path.realpath(path))
+
+
+def write_atomic(path, data):
+    """A linked file stays a link: what it leads to gets the new contents."""
+    path = Path(path)
+    if path.is_symlink():
+        path = real(path)                                      # when its drive isn't there, this fails instead of making a folder in its place
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
     new = path.with_name(f".{SLUG}-{os.getpid()}.new")
     try:
         with new.open("wb") as f:
@@ -76,10 +95,11 @@ FOLDERS = (*((s, "textures") for s in ("ps2", "gamecube", "wii", "n64", "nes", "
 
 
 def make_folders():
-    for system, kind in FOLDERS:
-        content_folder(system, kind).mkdir(parents=True, exist_ok=True)
-    for name in ("patches", "saves"):                          # these don't say which system they're for
-        (CONTENT / name).mkdir(parents=True, exist_ok=True)
+    for folder in (*(content_folder(*f) for f in FOLDERS), CONTENT / "patches", CONTENT / "saves"):    # the last two don't say which system they're for
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as e:                                   # a link to a drive that isn't there now
+            log(f"{folder}: {e!r}")
 
 
 # ---------------------------------------------------------------- batocera.conf
@@ -181,24 +201,46 @@ def emulator_of(system, file=None):
     return usual
 
 
+def fresh(folder):
+    """A check that lets each folder in only once, however it's linked, and no link that leads back up."""
+    top = os.path.realpath(folder)
+    seen = {top}
+
+    def check(path, links=True):
+        to = os.path.realpath(path)
+        if to in seen or os.path.islink(path) and (not links or any((s + "/").startswith(to.rstrip("/") + "/") for s in (top, os.path.realpath(os.path.dirname(path))))):
+            return False
+        seen.add(to)
+        return True
+    return check
+
+
+def there(folder, name):
+    """False for a link whose drive or file is gone."""
+    path = os.path.join(folder, name)
+    return not os.path.islink(path) or os.path.exists(path)
+
+
+def everything(folder):
+    """Every file in a folder, also through links."""
+    new = fresh(folder)
+    for root, dirs, files in os.walk(folder, followlinks=True):
+        dirs.sort(key=lambda d: (os.path.islink(os.path.join(root, d)), d))
+        dirs[:] = [d for d in dirs if not d.startswith(f".{SLUG}") and new(os.path.join(root, d))]
+        yield from (Path(root, f) for f in sorted(files) if there(root, f))
+
+
 def walk(folder, depth=4, links=True):
     """Every folder with its files, skipping hidden and artwork folders. Linked folders count too, as in the menu, but only near the top:
     deeper down they're part of a game, and a Windows game has some that lead to the whole computer."""
     skip = {"images", "videos", "manuals", "media", "downloaded_images"}
-    base, seen = len(Path(folder).parts), {os.path.realpath(folder)}
-
-    def fresh(path, near):
-        real = os.path.realpath(path)
-        if real in seen or os.path.islink(path) and (not links or not near or any(s == real or s.startswith(real.rstrip("/") + "/") for s in seen)):
-            return False
-        seen.add(real)
-        return True
+    base, new = len(Path(folder).parts), fresh(folder)
     for root, dirs, files in os.walk(folder, followlinks=True):
         dirs[:] = sorted((d for d in dirs if not d.startswith(".") and d.lower() not in skip), key=lambda d: (os.path.islink(os.path.join(root, d)), d))
-        dirs[:] = [d for d in dirs if fresh(os.path.join(root, d), len(Path(root).parts) - base < 2)]
+        dirs[:] = [d for d in dirs if new(os.path.join(root, d), links and len(Path(root).parts) - base < 2)]
         if len(Path(root).parts) - base >= depth:
             dirs[:] = []
-        yield Path(root), sorted(f for f in files if not f.startswith(".") and f != "Play current disc.iso")
+        yield Path(root), sorted(f for f in files if not f.startswith(".") and f != "Play current disc.iso" and there(root, f))
 
 
 # ---------------------------------------------------------------- the game menu
@@ -237,9 +279,13 @@ class Change:
         write_atomic(self.file, json.dumps({"title": self.title, "time": time.time(), "steps": self.steps}, indent=1).encode())
 
     def write(self, path, data):
-        """A new file. Anything already there is put aside first."""
+        """A new file. Anything already there is put aside first. A linked file stays a link, and changes where it really is."""
         path = Path(path)
-        if path.exists() or path.is_symlink():
+        if path.is_symlink():
+            path = real(path)
+            if not path.parent.is_dir():
+                raise Problem(f"{path.name} is on a drive that isn't there now.")
+        if path.exists():
             self.keep(path)
         self.note(do="file", path=str(path), size=len(data))
         write_atomic(path, data)
@@ -252,14 +298,45 @@ class Change:
 
     def move(self, src, dst):
         src, dst = Path(src), Path(dst)
-        if dst.exists() or dst.is_symlink():
+        if os.path.lexists(dst):
             raise Problem(f"{dst.name} is already there.")
-        self.note(do="move", src=str(src), dst=str(dst))
+        self.note(do="move", src=str(src), dst=str(dst), **({"link": os.readlink(src)} if src.is_symlink() else {}))
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(src, dst)
+        if src.is_symlink():                                   # only the link moves, and goes on leading to the same place
+            os.symlink(os.path.join(os.path.realpath(src.parent), os.readlink(src)), dst)
+            src.unlink()
+        else:
+            shutil.move(src, dst)
+
+    def link(self, target, path):
+        path = Path(path)
+        if os.path.lexists(path):
+            raise Problem(f"{path.name} is already there.")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.note(do="link", path=str(path))
+        os.symlink(real(target), path)
+
+    def put(self, src, dst):
+        """Move something, or link to it when it's on another drive, so that nobody's main drive fills up."""
+        src, dst = Path(src), Path(dst)
+        if not src.is_symlink() and drive(src) != drive(dst.parent):
+            n = len(self.steps)
+            try:
+                return self.link(src, dst)
+            except OSError as e:                               # a drive without symlinks
+                log(f"link {dst}: {e!r}")
+                del self.steps[n:]
+        self.move(src, dst)
 
     def keep(self, path):
-        self.move(path, KEPT / self.file.stem / f"{len(self.steps)}-{Path(path).name}")
+        """Put aside, on the drive it's on."""
+        path, home = Path(path), KEPT
+        if not path.is_symlink() and drive(path) != drive(KEPT):
+            top = real(path).parent
+            while top != top.parent and drive(top.parent) == drive(path):
+                top = top.parent
+            home = top / f".{SLUG}-kept"
+        self.move(path, home / self.file.stem / f"{len(self.steps)}-{path.name}")
 
     def tree(self, path):
         """A whole folder, or one file of a pack, is about to appear at path."""
@@ -271,6 +348,15 @@ class Change:
         if changes:
             self.note(do="conf", old={k: now.get(k) for k in changes}, new=changes)
             conf_edit(changes)
+
+
+def delete(path):
+    """A file or a folder. Of a link only the link itself, never what it leads to."""
+    path = Path(path)
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
 
 
 def undo_steps(this, count):
@@ -294,8 +380,12 @@ def undo(file):
             log(f"undo {step}: {e!r}")
             raise Problem(f"The drive refused that: {e.strerror or e}. Try again.") from None
     file.unlink()
-    with contextlib.suppress(OSError):
-        (KEPT / file.stem).rmdir()
+    for home in {Path(s["dst"]).parent for s in record["steps"] if s["do"] == "move"} | {KEPT / file.stem}:
+        if home.name == file.stem:
+            with contextlib.suppress(OSError):
+                home.rmdir()
+                if home.parent != KEPT:
+                    home.parent.rmdir()
     log(f"undone: {record['title']}")
     return left
 
@@ -311,17 +401,21 @@ def _undo_step(step, left):
             else:
                 left.append(f"{path.name} was used since, so it stays.")
     elif do == "tree":
-        if Path(step["path"]).is_dir():
-            shutil.rmtree(step["path"])
-        else:
-            Path(step["path"]).unlink(missing_ok=True)
+        delete(step["path"])
+    elif do == "link":
+        if os.path.islink(step["path"]):
+            os.unlink(step["path"])
     elif do == "move":
         src, dst = Path(step["src"]), Path(step["dst"])
-        if dst.exists() and src.exists():
+        if os.path.lexists(dst) and os.path.lexists(src):
             left.append(f"There's a new {src.name}, so the older one stays in {dst.parent}.")
-        elif dst.exists():
+        elif os.path.lexists(dst):
             src.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(dst, src)
+            if "link" in step and dst.is_symlink():
+                os.symlink(step["link"], src)
+                dst.unlink()
+            else:
+                shutil.move(dst, src)
     elif do == "conf":
         now = conf_all()
         conf_edit({k: v for k, v in step["old"].items() if now.get(k) == step["new"][k]})

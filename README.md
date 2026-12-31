@@ -87,7 +87,7 @@ Copy packs you downloaded, still zipped, to the matching folder on the network s
 updates_dlc/<system>-content/textures
 ```
 
-`<system>` is `n64`, `nes`, `psx`, `ps2`, `psp`, `3ds`, `gamecube` or `wii`. Omakasera reads which game a pack is for, puts it where the emulator looks and switches it on. Zipped packs stay in `updates_dlc`, and unpacked folders are moved to the emulator. You can turn a pack off to compare, or delete it.
+`<system>` is `n64`, `nes`, `psx`, `ps2`, `psp`, `3ds`, `gamecube` or `wii`. Omakasera reads which game a pack is for, puts it where the emulator looks and switches it on. Zipped packs stay in `updates_dlc`, and unpacked folders are moved to the emulator, or linked when they're on another drive. You can turn a pack off to compare, or delete it.
 
 | System | Kinds of pack | Emulator |
 |---|---|---|
@@ -296,6 +296,16 @@ Nobody has tried these on real hardware yet. Some raphnet adapters' buttons are 
 ### Undo
 
 Every change is written down before it's made. Undo puts them back one at a time, newest first. Deleting a texture pack is the exception, and it asks first.
+
+## Games on other drives
+
+Keep your games, updates, DLC and texture packs wherever you like and link them into Batocera's folders, or don't: it works the same. You can link a whole folder, like `updates_dlc/wiiu-content/dlc` or `roms/ps4/DLC`, or one game or file at a time.
+
+- What's on another drive stays there. When something belongs in another folder, Omakasera puts a link there instead of filling your main drive. For arcade games it asks first.
+- An update that becomes part of a linked PS3 or PS4 game goes on the game's own drive, and the link stays.
+- What Undo may need is put aside on the drive it was on, in `.omakasera-kept`.
+- **Save drive space** leaves out disc games that are links themselves, because it deletes the original. In a linked folder it works as usual.
+- Batocera's own package tool and the emulators do the installing, so what they need while they work can still be on the main drive.
 
 ## What it touches
 
