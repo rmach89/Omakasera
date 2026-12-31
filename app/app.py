@@ -845,13 +845,14 @@ class App:
         got = {}
 
         def done():
-            names, last = got["systems"], got["last"]
+            names, start = got["systems"], got["last"]
+            last = start and (start["system"], start["game"])
             if last:
-                self.ask("Which game?", f"The last one you started was {core.nice(last[1].name)}.", ("That one", lambda: self.examine(*last)),
+                self.ask("Which game?", f"The last one you started was {core.nice(last[1].name)}." + (f"|{start['trouble'][0]}." if start["trouble"] else ""), ("That one", lambda: self.examine(*last)),
                          ("Another one", lambda: self.browse("Which system?", names, doctor.games, self.examine)), ("Cancel", None))
             else:
                 self.browse("Which system?", names, doctor.games, self.examine)
-        self.job(lambda: got.update(systems=doctor.systems(), last=doctor.last_played()), done, "Looking at your games...")
+        self.job(lambda: got.update(systems=doctor.systems(), last=doctor.last_start()), done, "Looking at your games...")
 
     def examine(self, system, game):
         got = {}
@@ -860,7 +861,7 @@ class App:
             self.busy, self.dirty = text, True
 
         def done():
-            items = [{"label": o["name"], "line": o["line"], "warn": o["bad"], "tag": "PROBLEM" if o["bad"] else "MAYBE",
+            items = [{"label": o["name"], "line": o["line"], "warn": o["bad"], "tag": o.get("tag") or ("PROBLEM" if o["bad"] else "MAYBE"),
                       "act": (lambda o=o: self.do(o["fix"], "One moment...") or self.pages.pop()) if o["fix"] else (lambda o=o: self.tell(o["name"], o["line"]))} for o in got["found"]]
             if not any(o["bad"] for o in got["found"]):
                 items.insert(0, {"label": "The game's files look fine", "line": "Try another emulator: hold the button on the game, then its advanced options.", "tick": True})

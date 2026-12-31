@@ -11,7 +11,9 @@ CODE = {"pcsx2_texture_replacements": "PS2 texture option", "hires_textures": "G
         "saves/duckstation/memcards": "DuckStation's memory cards", "format == 1000": "Mupen64Plus' save names", "SAVES / \"dolphin-emu\"|SAVES / 'dolphin-emu'": "Dolphin's save folder",
        
         "/usr/bin/azahar": "Azahar", "/userdata/system/configs/ppsspp/PSP": "PPSSPP's folder", "/usr/bin/melonDS": "melonDS", "/usr/bin/duckstation-qt": "DuckStation", "/usr/pcsx2/bin/pcsx2-qt": "PCSX2", "gameStart": "scripts around games", "Arcade only|dats/*": "FBNeo's list of games", "mame2003-plus.xml.gz": "MAME 2003-Plus' list of games",
-        "TARGET_DIR)/usr/bin/mame/mame": "MAME", "/usr/bin/hypseus|'hypseus'": "Hypseus", "PS3UPDAT.PUP": "the place of the PS3 firmware", "chdman": "chdman", "'Textures'|\"Textures\"": "PCSX2's texture folder"}
+        "TARGET_DIR)/usr/bin/mame/mame": "MAME", "/usr/bin/hypseus|'hypseus'": "Hypseus", "PS3UPDAT.PUP": "the place of the PS3 firmware", "chdman": "chdman", "Exiting configgen with status|Exiting batocera-launch with status": "how a game ended",
+        "terminated by signal": "whether an emulator crashed", "No PSX1 BIOS found": "the BIOS files DuckStation wants", "/usr/share/libretro/info": "the descriptions of the cores",
+        "mcpx_1.0.bin": "xemu's files", "../../../bios/ps2": "PCSX2's BIOS folder", "'Textures'|\"Textures\"": "PCSX2's texture folder"}
 
 
 def main(root):
@@ -22,6 +24,9 @@ def main(root):
                 text.append(path.read_text(errors="replace"))
     text = "\n".join(text)
     missing = [what for names, what in CODE.items() if not any(n in text for n in names.split("|"))]
+    checker = root / "package/batocera/core/batocera-scripts/scripts/batocera-systems"
+    if checker.exists() and not re.search(r"^systems = \{$", checker.read_text(), re.M):
+        missing.append("the list in the BIOS checker")
     for path, what in (("package/batocera/core/batocera-scripts/scripts/batocera-services", "batocera-services"),
                        ("package/batocera/core/batocera-scripts/scripts/batocera-systems", "the BIOS checker"),
                        ("package/batocera/emulationstation/batocera-emulationstation/controllers/es_input.cfg", "the list of controllers")):

@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 
 import core
+import doctor
 import pads
 import update
 
@@ -108,10 +109,12 @@ def changes():
 
 def collect():
     """{"system": text, "logs": [{"name", "text"}]} with private details blanked."""
-    values, logs = private_values(), []
+    values, logs, last = private_values(), [], None
+    with contextlib.suppress(OSError, core.Problem):
+        last = doctor.last_start()                             # not Omakasera's own start, when it was opened from Ports
     for name in ("omakasera.log", "es_launch_stdout.log", "es_launch_stderr.log"):
         with contextlib.suppress(OSError):
-            text = (LOGS / name).read_text("utf-8", "replace").strip()
+            text = ((last["folder"] if last and name.startswith("es_") else LOGS) / name).read_text("utf-8", "replace").strip()
             if text:
                 text = hide_private(text, values)
                 logs.append({"name": name, "text": text if len(text) < 14000 else text[:5000].rsplit("\n", 1)[0] + "\n[lines left out]\n" + text[-9000:].split("\n", 1)[-1]})

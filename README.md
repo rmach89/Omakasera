@@ -255,7 +255,14 @@ Tested on a real Batocera with made-up saves, and by reading the emulators' sour
 
 ### Why won't this game start?
 
-Under **Help**. It checks one game for missing or damaged files, unfinished copies, disc tracks with the wrong name, file types Batocera doesn't take, an emulator that's gone, a full drive, and missing BIOS files. Arcade and laserdisc games are compared with what their emulator needs. For those it asks Batocera's own checker.
+Under **Help**. It checks one game for missing or damaged files, unfinished copies, disc tracks with the wrong name, file types Batocera doesn't take, an emulator that's gone, a full drive, and missing BIOS files. Arcade and laserdisc games are compared with what their emulator needs.
+
+- **The last game you started** is offered first, and it says when that one crashed, or what Batocera gave as the reason it didn't start.
+- **BIOS files:** it asks Batocera's own checker, and only shows what the emulator this game starts in uses. DuckStation, PCSX2 and xemu don't start at all without theirs, so it says that plainly. Is the right file there under another name? Then it can add a copy with the name the emulator wants. It never comes with BIOS files or downloads them.
+
+To know how the last game went when you open Omakasera from Ports, it keeps a copy of that game's log. **Send to the developer** uses the same one.
+
+On a real PC with Batocera 44 it gave the right answer for an arcade game that doesn't start and for a game that was made to crash, and no false alarm for one that was closed normally. Emulators outside RetroArch, a controller, and adding a copy of a BIOS file have only passed automatic tests.
 
 ### PC games and ports
 
