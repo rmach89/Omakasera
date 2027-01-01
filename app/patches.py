@@ -4,7 +4,6 @@ Reads .ips, .ebp, .bps, .ups, .ppf and .xdelta/.vcdiff patches, also straight ou
 import contextlib
 import hashlib
 import json
-import lzma
 import mmap
 import os
 import re
@@ -185,21 +184,47 @@ def code_table():
     return t + [((3, 4, m), (1, 1, 0)) for m in range(9)]
 
 
-def windows(patch):
-    """Every window of an xdelta patch: (flags, segment size, segment place, new size, checksum, data, instructions, addresses)."""
-    if patch[:3] != b"\xd6\xc3\xc4":
-        raise Bad("This isn't an xdelta patch, or it's for an old version of xdelta.")
-    flags, at, second = patch[4], 5, 0
-    if flags & 1:
-        second, at = patch[at], at + 1
-        if second != 2:
-            raise Bad("This xdelta patch is packed in a way Omakasera can't read.")
-    if flags & 2:
+@contextlib.contextmanager
+def unpackers(patch, at):
+    """What unpacks the three kinds of data in an xdelta patch: each takes the next piece and how big it gets."""
+    try:
+        import lzma                                            # Batocera's Python only has it from 42 on, on a PC
+    except ImportError:
+        pass
+    else:
+        def one(box):
+            def more(piece, full):
+                part = b""
+                while len(part) < full:
+                    new = box.decompress(piece, full - len(part))
+                    if not new and not piece:
+                        break
+                    part, piece = part + new, b""
+                return part
+            return more
+        try:
+            yield [one(lzma.LZMADecompressor(lzma.FORMAT_XZ)) for _ in range(3)]
+        except lzma.LZMAError:
+            raise Bad("This patch is damaged or unfinished.") from None
+        return
+    if not shutil.which("xz"):
         raise Bad("This xdelta patch is packed in a way Omakasera can't read.")
-    if flags & 4:
-        n, at = vint(patch, at)
-        at += n
-    unpack = [lzma.LZMADecompressor(lzma.FORMAT_XZ) for _ in range(3)]
+    with contextlib.ExitStack() as stack:                      # Batocera's own xz instead, which wants all the pieces at once
+        files = [stack.enter_context(tempfile.TemporaryFile()) for _ in range(3)]
+        for *_, packed, parts in pieces(patch, at):
+            for i, part in enumerate(parts):
+                if packed >> i & 1:
+                    files[i].write(part[vint(part, 0)[1]:])
+        boxes = []
+        for f in files:
+            f.seek(0)
+            boxes.append(stack.enter_context(subprocess.Popen(["xz", "-dc"], stdin=f, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)))
+            stack.callback(boxes[-1].kill)
+        yield [lambda piece, full, box=box: box.stdout.read(full) for box in boxes]
+
+
+def pieces(patch, at):
+    """Every window as it is in the patch: (flags, segment size, segment place, new size, checksum, which parts are packed, parts)."""
     while at < len(patch):
         how, at = patch[at], at + 1
         seg = place = 0
@@ -217,18 +242,38 @@ def windows(patch):
         if how & 4:
             check, at = int.from_bytes(patch[at:at + 4], "big"), at + 4
         parts = []
-        for i, n in enumerate(sizes):
-            part, at = patch[at:at + n], at + n
-            if packed >> i & 1:
-                full, start = vint(part, 0)
-                part, piece = b"", part[start:]
-                while len(part) < full:
-                    more = unpack[i].decompress(piece, full - len(part))
-                    if not more and not piece:
+        for n in sizes:
+            parts.append(patch[at:at + n])
+            at += n
+        yield how, seg, place, new, check, packed, parts
+
+
+def windows(patch):
+    """Every window of an xdelta patch: (flags, segment size, segment place, new size, checksum, data, instructions, addresses)."""
+    if patch[:3] != b"\xd6\xc3\xc4":
+        raise Bad("This isn't an xdelta patch, or it's for an old version of xdelta.")
+    flags, at, second = patch[4], 5, 0
+    if flags & 1:
+        second, at = patch[at], at + 1
+        if second != 2:
+            raise Bad("This xdelta patch is packed in a way Omakasera can't read.")
+    if flags & 2:
+        raise Bad("This xdelta patch is packed in a way Omakasera can't read.")
+    if flags & 4:
+        n, at = vint(patch, at)
+        at += n
+    if not any(w[5] for w in pieces(patch, at)):
+        yield from ((*w[:5], *w[6]) for w in pieces(patch, at))
+        return
+    with unpackers(patch, at) as unpack:
+        for *window, packed, parts in pieces(patch, at):
+            for i, part in enumerate(parts):
+                if packed >> i & 1:
+                    full, start = vint(part, 0)
+                    parts[i] = unpack[i](part[start:], full)
+                    if len(parts[i]) != full:
                         raise Bad("This patch is damaged or unfinished.")
-                    part, piece = part + more, b""
-            parts.append(part)
-        yield how, seg, place, new, check, *parts
+            yield *window, *parts
 
 
 def xdelta(source, patch, out):

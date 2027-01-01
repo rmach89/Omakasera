@@ -1,6 +1,8 @@
+import lzma
 import random
 import shutil
 import subprocess
+import sys
 import zipfile
 import zlib
 
@@ -92,19 +94,50 @@ def test_bps_and_ups_find_their_game(kind, build):
 
 
 @pytest.mark.skipif(not shutil.which("xdelta3"), reason="needs xdelta3")
-@pytest.mark.parametrize("packing", ["none", "lzma"])
-def test_xdelta_like_the_real_one(tmp_path, packing):
+@pytest.mark.parametrize("packing", ["none", "lzma", "lzma without Python's own"])
+def test_xdelta_like_the_real_one(monkeypatch, tmp_path, packing):
+    if packing not in ("none", "lzma"):                        # like Batocera 41, and newer ones that don't run on a PC
+        monkeypatch.setitem(sys.modules, "lzma", None)
     a = put(tmp_path / "a", ROM * 40)
     big = bytearray(ROM * 40)
     for _ in range(900):
         at = rnd.randrange(len(big) - 3000)
         big[at:at + 40] = rnd.randbytes(40) if rnd.random() < .5 else big[at + 100:at + 140]
     b = put(tmp_path / "b", bytes(big) + b"text " * 9000 + b"end")
-    subprocess.run(["xdelta3", "-e", "-f", "-S", packing, "-W", "262144", "-s", a, b, tmp_path / "p"], check=True)
+    subprocess.run(["xdelta3", "-e", "-f", "-S", packing.split()[0], "-W", "262144", "-s", a, b, tmp_path / "p"], check=True)
     patches.run(None, a.read_bytes(), (tmp_path / "p").read_bytes(), tmp_path / "out")
     assert (tmp_path / "out").read_bytes() == b.read_bytes()
     with pytest.raises(core.Problem):
         patches.run(None, bytes(len(ROM) * 40), (tmp_path / "p").read_bytes(), tmp_path / "out")
+
+
+@pytest.mark.parametrize("without", [False, True])
+def test_xdelta_with_a_packed_part(monkeypatch, tmp_path, without):
+    """Made by hand, so that it's also tested where there's no xdelta3: one packed window, one that isn't."""
+    patch = b"\xd6\xc3\xc4\0\1\2"
+    texts = [b"Hello from a patch! " * 5, b"And the second part. " * 5]
+    for text in texts:
+        packed = text == texts[0]
+        data = bytes([len(text)]) + lzma.compress(text) if packed else text
+        rest = bytes([len(text), packed]) + patches_vint(len(data)) + b"\2\0" + data + bytes([1, len(text)])
+        patch += b"\0" + patches_vint(len(rest)) + rest
+    if without:
+        monkeypatch.setitem(sys.modules, "lzma", None)
+        if not shutil.which("xz"):
+            pytest.skip("needs xz")
+    patches.run(None, b"old", patch, tmp_path / "out")
+    assert (tmp_path / "out").read_bytes() == b"".join(texts)
+    for bad in (patch.replace(b"\xfd7zXZ", b"\xfd7zXX"), patch[:-30]):
+        with pytest.raises((core.Problem, IndexError, ValueError)):
+            patches.run(None, b"old", bad, tmp_path / "out2")
+    if without:
+        monkeypatch.setenv("PATH", str(tmp_path))
+        with pytest.raises(core.Problem, match="can't read"):
+            patches.run(None, b"old", patch, tmp_path / "out2")
+
+
+def patches_vint(n):
+    return bytes([n >> 7 | 128, n & 127]) if n > 127 else bytes([n])
 
 
 @pytest.mark.skipif(not shutil.which("chdman"), reason="needs chdman")

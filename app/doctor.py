@@ -202,7 +202,7 @@ def damaged(path):
                     return f"It's damaged: {Path(bad).name} inside it can't be read."
         except zipfile.BadZipFile:
             return "It isn't a complete .zip, so it wasn't copied or downloaded completely."
-        except (NotImplementedError, OSError):
+        except (NotImplementedError, OSError, RuntimeError):   # packed in a way this Python can't read
             return None
     elif ending == ".7z":
         try:

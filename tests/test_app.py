@@ -1,5 +1,8 @@
 import os
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 import app
 import core
@@ -16,6 +19,15 @@ def wait(a):
             return
         time.sleep(.02)
     raise AssertionError(a.busy)
+
+
+def test_opens_without_what_batocera_leaves_out():
+    """Batocera 41's Python has no lzma, nor do newer ones that don't run on a PC. None has the others."""
+    parts = sorted(p.stem for p in Path(app.__file__).parent.glob("*.py"))
+    lacks = ["lzma", "bz2", "curses", "sqlite3", "tkinter", "_codecs_jp", "compression.zstd"]
+    run = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(Path(app.__file__).parent)!r}); sys.modules.update(dict.fromkeys({lacks})); import {', '.join(parts)}"],
+                         capture_output=True, text=True, timeout=60)
+    assert not run.returncode, run.stderr
 
 
 def test_by_controller():
