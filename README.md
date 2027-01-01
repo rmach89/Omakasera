@@ -22,7 +22,7 @@ On your Batocera machine, over SSH or in a terminal:
 curl -L https://github.com/rmach89/Omakasera/raw/refs/heads/main/install.sh | bash
 ```
 
-Then open **Omakasera** in **Ports**, or press **F1** and look under **Applications**. Hotkey + Start closes it.
+Then open **Omakasera** in **Ports**, or press **F1** and look under **Applications**. The bottom button chooses and the right one goes back, like in Batocera's menu, also when you switched them there. Hotkey + Start closes it.
 
 **Updates:** the version you have is at the bottom right of the home screen. When it opens, it checks for a newer version and offers **Update**, **Later** or **Skip this one**. Running the install line again updates it too. A copy installed by BUA or SBUA doesn't ask; their Updater does that.
 

@@ -9,6 +9,7 @@ import re
 import sys
 import threading
 import time
+import traceback
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -84,6 +85,20 @@ def mix(a, b, t):
     return tuple(int(x + (y - x) * t) for x, y in zip(a, b))
 
 
+def swapped_buttons():
+    """EmulationStation's "switch A/B buttons": normally the bottom button chooses and the right one goes back, like in the menu."""
+    try:
+        text = (core.CONFIGS / "emulationstation/es_settings.cfg").read_text(errors="replace")
+    except OSError:
+        return False
+    return any('name="InvertButtons"' in tag and 'value="true"' in tag for tag in re.findall(r"<bool\b[^>]*>", text))
+
+
+def plain(text):
+    """A file name from an old Windows disk can have bytes that aren't letters in UTF-8, and those can't be drawn."""
+    return text if text.isascii() else text.encode("utf-8", "replace").decode("utf-8")
+
+
 def shade(c, k):
     return mix(c, (255, 255, 255), min(1, k - 1)) if k > 1 else tuple(int(v * k) for v in c)
 
@@ -107,6 +122,7 @@ class App:
         self.games = {}
         self.lists, self.copies, self.country = {}, [], None    # the menu's lists, games in several versions, and whose to keep
         self.running, self.dirty = True, True
+        self.ok, self.back = ("e", "s") if swapped_buttons() else ("s", "e")
         self.version = f"v{update.version()}"
         self.newer, self.again = None, False                   # a newer release; whether to open again after closing
         threading.Thread(target=lambda: setattr(self, "newer", update.newer_version()), daemon=True).start()
@@ -1312,6 +1328,14 @@ class App:
         self.do(work, "Putting it back...", True)
 
     # ------------------------------------------------------------- input
+    def safely(self, fn, *args):
+        """Something nobody thought of shouldn't close the app: say so, and write down what it was."""
+        try:
+            return fn(*args)
+        except Exception:
+            core.log(f"gui: {traceback.format_exc()}")
+            self.tell("That didn't work", f"Something unexpected went wrong. Details are in {core.LOG}.")
+
     def act(self, a):
         self.dirty = True
         if self.player:
@@ -1383,7 +1407,7 @@ class App:
         return pygame.Rect(round(x * s), round(y * s), round(w * s), round(h * s))
 
     def width(self, text, size, kind=""):
-        return self.font(size, kind).size(text)[0] / self.s
+        return self.font(size, kind).size(plain(text))[0] / self.s
 
     def fit(self, text, size, w, kind=""):
         if self.width(text, size, kind) <= w:
@@ -1394,6 +1418,7 @@ class App:
         return text.rstrip() + dots
 
     def text(self, text, x, y, size=16, color=INK, kind="", w=None, align="left", shadow=EDGE):
+        text = plain(text)
         if kind == "label" and any(ord(c) > 0x24F for c in text):    # the pixel letters are Latin only
             kind, size = "", size * .66
         key = (text, size, color, kind, w, shadow)
@@ -1581,11 +1606,11 @@ class App:
         self.marquee()
         if self.busy:
             if self.can_stop and not self.stop.is_set():
-                self.hints([("s", "Esc", "STOP", "back")])
+                self.hints([(self.back, "Esc", "STOP", "back")])
         elif self.dialog or self.pages or self.writer:
-            self.hints([("e", "Enter", "PRESS" if self.writer else "SELECT", "ok"), ("s", "Esc", "BACK", "back")])
+            self.hints([(self.ok, "Enter", "PRESS" if self.writer else "SELECT", "ok"), (self.back, "Esc", "BACK", "back")])
         else:
-            self.hints([("e", "Enter", "SELECT", "ok"), ("s", "Esc", "QUIT", "back")])
+            self.hints([(self.ok, "Enter", "SELECT", "ok"), (self.back, "Esc", "QUIT", "back")])
             self.text(self.version, self.W - 78 - self.width("MOVE", 10, "pixel") - 24, self.H - 31, 10, CREAM, "pixel", align="right")
         pygame.display.flip()
 
@@ -1741,10 +1766,11 @@ class App:
 
 
 class Pads:
-    """Gamepads the way they're set up in Batocera, else through SDL's own list. By position rather than letter."""
-    BUTTONS = {0: "back", 1: "ok", 9: "l1", 10: "r1", 11: "up", 12: "down", 13: "left", 14: "right"}
-    PLAIN = {0: "back", 1: "ok", 4: "l1", 5: "r1"}
-    NAMES = {"b": "back", "a": "ok", "pageup": "l1", "pagedown": "r1", "up": "up", "down": "down", "left": "left", "right": "right"}
+    """Gamepads the way they're set up in Batocera, else through SDL's own list. By position rather than letter: the
+    bottom button chooses and the right one goes back, as in Batocera's menu, unless they're switched there."""
+    BUTTONS = {0: "ok", 1: "back", 9: "l1", 10: "r1", 11: "up", 12: "down", 13: "left", 14: "right"}
+    PLAIN = {0: "ok", 1: "back", 4: "l1", 5: "r1"}
+    NAMES = {"b": "ok", "a": "back", "pageup": "l1", "pagedown": "r1", "up": "up", "down": "down", "left": "left", "right": "right"}
     FILES = ("/tmp/es_input_players.cfg", str(core.CONFIGS / "emulationstation/es_input.cfg"), "/usr/share/emulationstation/es_input.cfg")
 
     def __init__(self):
@@ -1753,6 +1779,7 @@ class Pads:
         controller.init()
         pygame.joystick.init()
         self.held, self.next = None, 0
+        self.swap = {"ok": "back", "back": "ok"} if swapped_buttons() else {}
 
     @classmethod
     def batocera_map(cls, guid):
@@ -1812,6 +1839,7 @@ class Pads:
         return None
 
     def press(self, action):
+        action = self.swap.get(action, action)
         self.held = action if action in ("up", "down") else None
         self.next = time.time() + .4
         return action
@@ -1846,23 +1874,23 @@ def main():
             if e.type == pygame.QUIT:
                 app.running = False
             elif e.type == pygame.KEYDOWN and app.writer and not app.busy and e.key not in (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT):
-                app.typed(e)
+                app.safely(app.typed, e)
             elif e.type == pygame.KEYDOWN and e.key in KEYS:
-                app.act(KEYS[e.key])
+                app.safely(app.act, KEYS[e.key])
             elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
-                app.click(e.pos)
+                app.safely(app.click, e.pos)
             elif e.type == pygame.MOUSEWHEEL and app.pages:
                 app.act("up" if e.y > 0 else "down")
             elif e.type in (pygame.WINDOWEXPOSED, pygame.WINDOWFOCUSGAINED):
                 app.dirty = True
             elif pads and (a := pads.handle(e)):
-                app.act(a)
+                app.safely(app.act, a)
         if pads and (a := pads.repeat()):
-            app.act(a)
+            app.safely(app.act, a)
         if app.result:
-            app.finish_job()
+            app.safely(app.finish_job)
         if app.player:
-            app.watched()
+            app.safely(app.watched)
         app.offer_update()
         if app.toast and time.time() > app.toast_until:
             app.toast, app.dirty = None, True
