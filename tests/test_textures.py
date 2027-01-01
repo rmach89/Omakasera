@@ -180,6 +180,7 @@ def test_7z_as_on_batocera(tmp_path, monkeypatch):
     assert arcade.contents(BOXPS2 / "pack.7z")[1] == {TEX.lower()}
     put(bin_ / "7z", "#!/bin/sh\necho \"Can't load './7z.dll'\" >&2\nexit 2\n")
     (bin_ / "7z").chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_))                      # without 7zr, which would stand in for it
     assert doctor.damaged(BOXPS2 / "pack.7z") is None and arcade.contents(BOXPS2 / "pack.7z") is arcade.UNKNOWN
 
 

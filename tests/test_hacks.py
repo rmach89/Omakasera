@@ -127,13 +127,31 @@ def test_xdelta_with_a_packed_part(monkeypatch, tmp_path, without):
             pytest.skip("needs xz")
     patches.run(None, b"old", patch, tmp_path / "out")
     assert (tmp_path / "out").read_bytes() == b"".join(texts)
-    for bad in (patch.replace(b"\xfd7zXZ", b"\xfd7zXX"), patch[:-30]):
+    for bad in (patch.replace(b"\xfd7zXZ", b"\xfd7zXX"), patch[:-30], patch[:4] + b"\0" + patch[6:]):
         with pytest.raises((core.Problem, IndexError, ValueError)):
             patches.run(None, b"old", bad, tmp_path / "out2")
     if without:
         monkeypatch.setenv("PATH", str(tmp_path))
         with pytest.raises(core.Problem, match="can't read"):
             patches.run(None, b"old", patch, tmp_path / "out2")
+
+
+def test_7z_like_batocera_41(tmp_path, monkeypatch):
+    """Its 7z can't load the rest of itself. Its 7zr works, for .7z only, and doesn't know -p."""
+    tools = {"7z": "echo \"Can't load './7z.dll' (./7z.so: cannot open shared object file)\"; exit 2", "7zr": 'echo "$@"'}
+    for name, does in tools.items():
+        put(tmp_path / name, f"#!/bin/sh\n{does}\n").chmod(0o755)
+    monkeypatch.setattr(core.shutil, "which", lambda name, **_: str(tmp_path / name) if (tmp_path / name).exists() else None)
+    assert core.seven("l", "-p", "--", "a b.7z").stdout == b"l -- a b.7z\n"
+    for archive in ("a.rar", "a.zip"):
+        with pytest.raises(FileNotFoundError):
+            core.seven("x", "-p", "--", archive, "inside.7z")
+    put(tmp_path / "7zr", "#!/bin/sh\necho 'ERROR: Unsupported Method : a'; exit 2\n")      # a good archive isn't called damaged
+    with pytest.raises(FileNotFoundError):
+        core.seven("t", "-p", "a.7z")
+    (tmp_path / "7zr").unlink()
+    with pytest.raises(FileNotFoundError):
+        core.seven("l", "-p", "--", "a.7z")
 
 
 def patches_vint(n):

@@ -265,6 +265,8 @@ def windows(patch):
     if not any(w[5] for w in pieces(patch, at)):
         yield from ((*w[:5], *w[6]) for w in pieces(patch, at))
         return
+    if not second:
+        raise Bad("This patch is damaged or unfinished.")
     with unpackers(patch, at) as unpack:
         for *window, packed, parts in pieces(patch, at):
             for i, part in enumerate(parts):
@@ -444,7 +446,7 @@ def read(p):
     try:
         done = core.seven("x", "-so", "-p", "--", str(path), p["inside"])
     except OSError:
-        raise core.Problem("This computer can't open that kind of archive. Use a .zip, or unpack it first.") from None
+        raise core.Problem("This computer can't open that kind of archive. Unpack it first.") from None
     if done.returncode > 1:
         raise core.Problem("The patch couldn't be taken out of its archive.")
     return done.stdout
