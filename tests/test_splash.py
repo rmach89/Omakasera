@@ -121,13 +121,16 @@ def test_an_old_relay(monkeypatch):
 
 
 def test_by_controller(relay, monkeypatch, tmp_path):
+    files, _ = relay
     mpv = put(tmp_path / "mpv", f"""#!/bin/sh
 for f; do case "$f" in
     --no-config|--msg-level=*|--fullscreen|--ontop|--hwdec=*|--input-conf=*|/*) ;;
+    --cache=*|--audio-fallback-to-null=*|fd://*) ;;
     *) echo "Error parsing commandline option $f: option not found"; exit 1 ;;    # as Batocera's mpv does, which has no Lua
 esac; done
 trap 'kill $!; exit 4' TERM
 echo "$f" >> {tmp_path}/played
+case $f in fd://*) cat /dev/fd/"${{f#fd://}}" > {tmp_path}/came-in ;; esac
 sleep 30 &
 wait
 """)
@@ -151,12 +154,13 @@ wait
         a.act("ok"), wait(a)
         assert a.player
         for _ in range(100):
-            if (tmp_path / "played").exists():
+            if a.player[0].path and (tmp_path / "came-in").exists() and (tmp_path / "came-in").stat().st_size == len(files[NAMES[0]]):
                 break
             pygame.time.wait(20)
         a.act("down"), a.watched()
         assert a.player                                        # only the two buttons close it
-        a.act("back"), a.player[0].wait(), a.watched(), a.draw()
+        a.act("back"), a.player[0].player.wait(), a.watched(), a.draw()
+        assert (tmp_path / "came-in").read_bytes() == files[NAMES[0]]
         assert not a.player and "9 seconds" in a.dialog["text"] and a.dialog["options"][0][0] == "Use it"
         if shots:
             pygame.image.save(a.screen, f"{shots}/ask-{size[0]}.png")
@@ -167,17 +171,103 @@ wait
     a.act("back"), a.draw()
     a.act("down"), a.act("ok"), a.act("right"), a.act("ok"), wait(a)
     assert not splash.scan() and a.cards()[7][3][0] == "PICK ONE"
-    a.watch("--no-osc", lambda: None), a.player[0].wait(), a.watched()
+    a.watch("--no-osc", lambda: None), a.player[0].player.wait(), a.watched()
     assert "closed with an error" in a.dialog["text"] and "--no-osc: option not found" in core.LOG.read_text()
+
+
+def boxes(*kinds):
+    return b"".join(struct.pack(">I4s", 8 + 40_000, k) + bytes(40_000) for k in kinds)
+
+
+def test_which_can_play_right_away():
+    assert splash.starts_right_away(boxes(b"ftyp", b"moov", b"mdat")) and splash.starts_right_away(boxes(b"ftyp", b"free", b"mdat", b"moov")) is False
+    assert splash.starts_right_away(boxes(b"ftyp", b"moov")[:40_000]) is None and splash.starts_right_away(b"") is None
+    assert splash.starts_right_away(struct.pack(">I4sQ", 1, b"wide", 16) + boxes(b"moov")) and splash.starts_right_away(bytes(99)) is False
+
+
+class Slow:
+    """A connection that gives one piece at a time, when it's told to."""
+
+    def __init__(self, data, lost=False):
+        self.pieces, self.go, self.lost = [data[i:i + 30_000] for i in range(0, len(data), 30_000)], threading.Semaphore(0), lost
+
+    def read1(self, _):
+        self.go.acquire()
+        if not self.pieces and self.lost:
+            raise ConnectionResetError("gone")
+        return self.pieces.pop(0) if self.pieces else b""
+
+    __enter__ = lambda self: self
+    __exit__ = lambda self, *_: None
+
+
+@pytest.fixture
+def player(monkeypatch, tmp_path):
+    mpv = put(tmp_path / "mpv", f"#!/bin/sh\nfor f; do :; done\ncase $f in fd://*) cat /dev/fd/${{f#fd://}} > {tmp_path}/came-in ;; *) cat \"$f\" > {tmp_path}/came-in ;; esac\n")
+    mpv.chmod(0o755)
+    monkeypatch.setenv("OMK_MPV", str(mpv))
+    return tmp_path / "came-in"
+
+
+def soon(what):
+    for _ in range(200):
+        if what():
+            return True
+        pygame.time.wait(10)
+    return False
+
+
+def test_plays_while_it_comes_in(monkeypatch, player):
+    data = boxes(b"ftyp", b"moov", b"mdat")
+    offer, slow = {"name": "a.mp4", "size": len(data), "sha": sha(data)}, Slow(data)
+    monkeypatch.setattr(splash, "ask", lambda what: slow)
+    slow.go.release(2)
+    showing = splash.show(offer, say, threading.Event())       # back after the first pieces, with the rest still to come
+    assert slow.pieces and not showing.path and soon(lambda: player.exists() and player.stat().st_size == 60_000)
+    slow.go.release(99)
+    assert showing.player.wait(5) == 0 and soon(lambda: showing.path) and player.read_bytes() == data
+    assert splash.get(offer, say, threading.Event()) == showing.path and not showing.trouble    # Use it has it already
+
+
+def test_one_with_its_index_at_the_end_comes_in_first(monkeypatch, player):
+    data = boxes(b"ftyp", b"mdat", b"moov")
+    offer, slow, told = {"name": "a.mp4", "size": len(data), "sha": sha(data)}, Slow(data), []
+    monkeypatch.setattr(splash, "ask", lambda what: slow)
+    slow.go.release(99)
+    showing = splash.show(offer, told.append, threading.Event())
+    assert not slow.pieces and "100%" in told[-1] and showing.player.wait(5) == 0 and player.read_bytes() == data
+
+
+def test_lost_or_closed_while_it_plays(monkeypatch, player):
+    data = boxes(b"ftyp", b"moov", b"mdat")
+    offer, slow = {"name": "a.mp4", "size": len(data), "sha": sha(data)}, Slow(data[:70_000], lost=True)
+    monkeypatch.setattr(splash, "ask", lambda what: slow)
+    pygame.init()
+    a = app.App(pygame.display.set_mode((640, 480)))
+    wait(a)
+    slow.go.release(99)
+    a.pick_video(offer, "A"), a.act("ok"), wait(a)
+    assert soon(lambda: a.watched() or not a.player)
+    assert "connection was lost" in a.dialog["text"] and not (splash.PREVIEW / "a.mp4").exists()
+    slow = Slow(data)
+    slow.go.release(2)
+    a.pick_video(offer, "A"), a.act("ok"), wait(a)
+    a.act("back")                                              # closed halfway: no error, no length, and the rest isn't fetched
+    slow.go.release(1)
+    assert soon(lambda: a.watched() or not a.player)
+    assert a.dialog["title"] == "Use A?" and "seconds long" not in a.dialog["text"]
+    pygame.time.wait(50)
+    assert len(slow.pieces) >= 1 and not (splash.PREVIEW / "a.mp4").exists()
 
 
 def test_failures_are_told(relay, monkeypatch):
     """A download that fails or is stopped says so, for Watch and Use it, and so does a video that can't be taken out."""
     files, _ = relay
-    monkeypatch.setattr(splash, "play", lambda path: pytest.fail("played nothing"))
+    monkeypatch.setattr(splash, "play", lambda path=None: pytest.fail("played nothing"))
     pygame.init()
     a = app.App(pygame.display.set_mode((640, 480)))
     wait(a)
+    files[NAMES[0]] = boxes(b"ftyp", b"mdat", b"moov")         # one that has to come in before it's shown
     offer = splash.offers()[0]
     good = files[offer["name"]]
     for button in (0, 1):

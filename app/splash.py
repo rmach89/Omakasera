@@ -10,10 +10,13 @@ import re
 import shutil
 import struct
 import subprocess
+import tempfile
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 
 import core
 import report
@@ -24,6 +27,7 @@ BOOT = Path(os.environ.get("OMK_BOOT_CONF", "/boot/batocera-boot.conf"))
 SAID = core.DATA / "mpv.log"                                   # what the player had to say, for when it doesn't work
 BIGGEST = 200_000_000
 SHORT = {"DBZ", "EDM", "GPU", "UFO", "DC", "TV"}               # words that stay in capitals
+LOST = "The connection was lost before the whole video was in. Try again."
 OFFLINE = "The splash videos can't be reached right now. Check that this computer is online, or try again later."
 
 
@@ -94,18 +98,42 @@ def tidy():
     shutil.rmtree(PREVIEW, ignore_errors=True)
 
 
-def get(offer, say, stop):
-    """Download one to look at. Only one is kept, until the app closes, so choosing it afterwards doesn't download it again."""
+def starts_right_away(head):
+    """Whether a video can play while it's still coming in: its index (moov) is before its pictures (mdat). None: too early to say."""
+    at = 0
+    while at + 16 <= len(head):
+        size, kind, long = struct.unpack(">I4sQ", head[at:at + 16])
+        if kind in (b"moov", b"mdat"):
+            return kind == b"moov"
+        at += long if size == 1 else size
+        if size != 1 and size < 8:
+            return False
+    return None
+
+
+class Showing:
+    """A video on the screen, and the download that feeds it when it plays while it comes in."""
+
+    def __init__(self):
+        self.player, self.path, self.trouble, self.closed = None, None, None, threading.Event()
+
+    def close(self):
+        self.closed.set()                                      # the download ends with it
+        if self.player:
+            self.player.terminate()
+
+
+def receive(offer, say, stop, piece_in=None):
+    """Download one. Returns its place. Only the last one is kept, until the app closes, so choosing it afterwards doesn't download it again.
+    piece_in: gets every piece as it comes in."""
     target = PREVIEW / offer["name"]
-    if target.is_file():
-        return target
     tidy()
     PREVIEW.mkdir(parents=True)
-    part, got = PREVIEW / ".part", 0
+    got = 0
     sum_ = hashlib.sha1(b"blob %d\0" % offer["size"], usedforsecurity=False)    # how GitHub names a file by what's in it
     try:
-        with ask("file/" + urllib.parse.quote(offer["name"], safe="")) as reply, part.open("wb") as out:
-            while piece := reply.read(1 << 18):
+        with tempfile.NamedTemporaryFile(dir=PREVIEW, prefix=".part-", delete=False) as out, ask("file/" + urllib.parse.quote(offer["name"], safe="")) as reply:
+            while piece := reply.read1(1 << 18):
                 if stop.is_set():
                     raise core.Problem("Stopped. Nothing was changed.")
                 got += len(piece)
@@ -114,16 +142,70 @@ def get(offer, say, stop):
                 out.write(piece)
                 sum_.update(piece)
                 say(f"Getting the video... {got * 100 // offer['size']}%")
+                if piece_in:
+                    piece_in(piece)
     except urllib.error.URLError as e:
         core.log(f"splash: {offer['name']}: {e!r}")
         raise core.Problem(OFFLINE) from None
     except (ConnectionError, TimeoutError, core.http.client.HTTPException) as e:
         core.log(f"splash: {offer['name']} at {got}: {e!r}")
-        raise core.Problem("The download didn't finish. Try again.") from None
+        raise core.Problem(LOST) from None
+    if got < offer["size"]:
+        raise core.Problem(LOST)
     if sum_.hexdigest() != offer["sha"]:
         raise core.Problem("The download is damaged, so it wasn't used. Try again.")
-    part.rename(target)
+    os.replace(out.name, target)
     return target
+
+
+def get(offer, say, stop):
+    """The whole video, from the last preview when it's still there."""
+    target = PREVIEW / offer["name"]
+    return target if target.is_file() else receive(offer, say, stop)
+
+
+def show(offer, say, stop):
+    """Play one straight from the internet: it starts as soon as the first part is in. Some have their index at the end, and those
+    have to come in first. Returns once it plays."""
+    showing, target = Showing(), PREVIEW / offer["name"]
+    if target.is_file():
+        showing.path, showing.player = target, play(target)
+        return showing
+    plays, head = threading.Event(), bytearray()
+    halt = SimpleNamespace(is_set=lambda: (showing.closed if plays.is_set() else stop).is_set())
+
+    def feed(piece):
+        if showing.player is None:
+            if len(head) > 1 << 20:
+                return
+            head.extend(piece)
+            if not starts_right_away(head):
+                return
+            showing.player, piece = play(None), bytes(head)
+            plays.set()
+        with contextlib.suppress(OSError, ValueError):         # the player was closed, or has all it needs
+            left = memoryview(piece)
+            while left:
+                left = left[showing.player.feed.write(left):]
+
+    def work():
+        try:
+            path = receive(offer, lambda text: None if plays.is_set() else say(text), halt, feed)
+            if showing.player is None:
+                showing.player = play(path)
+            showing.path = path
+        except Exception as e:
+            core.log(f"splash: {offer['name']}: {e!r}")
+            showing.trouble = str(e) if isinstance(e, core.Problem) else f"Something went wrong. Details are in {core.LOG}."
+        finally:
+            if showing.player and showing.player.feed:
+                showing.player.feed.close()
+            plays.set()
+    threading.Thread(target=work, daemon=True).start()
+    plays.wait()
+    if not showing.player:
+        raise core.Problem(showing.trouble)
+    return showing
 
 
 def add(offer, say, stop):
@@ -168,18 +250,31 @@ def seconds(path):
     return None
 
 
-def play(path):
-    """Show it on the whole screen with mpv, which Batocera itself plays it with. Any of the usual keys closes it."""
+def play(path=None):
+    """Show a video on the whole screen with mpv, which Batocera itself plays it with. Any of the usual keys closes it. Without a path it
+    plays what's written to its feed, and waits when that comes in too slowly."""
     # only options every mpv has: Batocera's is built without Lua, and one that goes with that, like --no-osc, keeps it from opening
     keys = core.DATA / "mpv-keys.conf"
     core.write_atomic(keys, b"".join(b"%s quit\n" % k for k in (b"ESC", b"ENTER", b"KP_ENTER", b"SPACE", b"BS", b"MBTN_LEFT")))
+    # A video that's still coming in has its own pipe, not stdin: when mpv tries a screen without a desktop, it can close that by mistake
+    ours = theirs = None
     try:
+        if not path:
+            theirs, ours = os.pipe()
         with SAID.open("wb") as said:
-            return subprocess.Popen([os.environ.get("OMK_MPV", "mpv"), "--no-config", "--msg-level=all=error", "--fullscreen", "--ontop", "--hwdec=auto-safe",
-                                     f"--input-conf={keys}", str(path)], stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
+            player = subprocess.Popen([os.environ.get("OMK_MPV", "mpv"), "--no-config", "--msg-level=all=error", "--fullscreen", "--ontop", "--hwdec=auto-safe", "--audio-fallback-to-null=yes",
+                                       f"--input-conf={keys}", *([str(path)] if path else ["--cache=yes", f"fd://{theirs}"])],
+                                      stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT, pass_fds=() if path else (theirs,))
     except OSError as e:
         core.log(f"mpv: {e!r}")
+        if ours is not None:
+            os.close(ours)
         raise core.Problem("The video player that comes with Batocera didn't open.") from None
+    finally:
+        if theirs is not None:
+            os.close(theirs)
+    player.feed = ours if ours is None else open(ours, "wb", buffering=0)
+    return player
 
 
 def said():

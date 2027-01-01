@@ -384,7 +384,7 @@ Nobody has tried these on real hardware yet. Some raphnet adapters' buttons are 
 |---|---|
 | Find a video, look at it on a PC, and copy it to the `splash` folder | Choose **Splash videos**, watch one, press **Use it** |
 
-The video Batocera plays when it starts. There are 140 to choose from, many of them made by Snakervill, and the list shows who made each one when that's known. To show you one, Omakasera downloads it and plays it on the whole screen. It's deleted again when you close the app, unless you press **Use it**. None come with the app.
+The video Batocera plays when it starts. There are 140 to choose from, many of them made by Snakervill, and the list shows who made each one when that's known. **Watch** plays it on the whole screen, straight from the internet. About a third have to come in first, because of how the file was made, and on slow internet a video can pause now and then. What came in is deleted again when you close the app, unless you press **Use it**. None come with the app.
 
 - They go to `/userdata/splash`. Videos you copied there yourself show up too.
 - With several in there, Batocera picks a random one each time. To always see the same one, take the others out.

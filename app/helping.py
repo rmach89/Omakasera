@@ -70,6 +70,12 @@ TOPICS = (
         "Start the DS game from the menu as usual. For Pokemon, choose the migrate line in its own menu.",
         "To use another GBA game, change the cartridge here first.",
         "Tip: melonDS needs bios7.bin, bios9.bin and firmware.bin in the bios folder. Your GBA save is only read.")),
+    ("Choose Batocera's start video", "Splash videos", (
+        "Choose Splash videos, then Get a splash video.",
+        "Choose one, then Watch. Either button closes it.",
+        "Choose Use it. It plays the next time Batocera starts.",
+        "With several in, Batocera picks one at random. To take one out, choose it in Splash videos.",
+        "Tip: Batocera's menu waits for the video to end, 90 seconds at most.")),
     ("Copy your own cartridges", "OSCR, Joey Jr, Retrode2, GBxCart RW", (
         "Put the cartridge in and plug the reader in. For an OSCR, read the cartridge first, then plug in its SD card.",
         "Choose Your own games, then the reader. If it isn't there, choose Look again.",

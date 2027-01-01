@@ -117,7 +117,7 @@ class App:
         self.ports, self.packages, self.cias, self.slots = [], [], [], []
         self.sony, self.xbox, self.big, self.loose, self.firmware, self.wingames = [], [], [], [], [], []
         self.hacks, self.saves, self.moves, self.readers, self.drives, self.gbx, self.direct = [], [], [], [], [], None, []
-        self.splash, self.player = None, None                  # the splash videos that are in, and the one that's being shown
+        self.splash, self.player, self.ended = None, None, None                  # the splash videos that are in, and the one that's being shown
         self.stop, self.can_stop = threading.Event(), False
         self.games = {}
         self.lists, self.copies, self.country = {}, [], None    # the menu's lists, games in several versions, and whose to keep
@@ -1270,39 +1270,52 @@ class App:
         self.job(lambda: got.update(offers=splash.offers()), lambda: self.show("Get a splash video", f"{len(got['offers'])} to choose from", items), "Getting the list...")
 
     def pick_video(self, o, name, seen=None):
-        """seen: the downloaded video, once it was watched."""
+        """seen: what was shown, once it was watched."""
         mine = next((v for v in self.splash or [] if v["name"] == o["name"]), None)
         if mine:
             self.pick_mine(mine, name)
             return
-        got, text = {}, f"{core.size_text(o['size'])} to download. To show it to you, it's downloaded first."
+        got, text = {}, f"{core.size_text(o['size'])} to download. Watch plays it straight from the internet. Some have to come in first."
         if seen:
-            long = splash.seconds(seen)
+            long = seen.path and splash.seconds(seen.path)             # not known when it was closed halfway
             text = (f"It's {long} seconds long. " if long else "") + "Batocera's menu opens when the video ends, or after 90 seconds."
         text += "|You have others in, so Batocera picks one of them each time." if self.splash else ""
 
         def watch():
-            self.slowly(lambda say, stop: got.update(path=splash.get(o, say, stop)),
-                        lambda: self.watch(got["path"], lambda: self.pick_video(o, name, got["path"])), "Getting the video...", self.look_splash)
+            def after():
+                self.pick_video(o, name, got["showing"])
+            self.slowly(lambda say, stop: got.update(showing=splash.show(o, say, stop)), lambda: setattr(self, "player", (got["showing"], after)),
+                        "Getting the video...", self.look_splash)
         self.ask(f"Use {name}?" if seen else name, text, *[("Use it", lambda: self.slowly(lambda say, stop: self.say(splash.add(o, say, stop)), None, "Getting the video...", self.look_splash)),
                                                           ("Watch again" if seen else "Watch", watch)][::1 if seen else -1], ("Cancel", None))
 
     def watch(self, path, after):
-        """Show a video on the whole screen. after: what to ask when it's done."""
+        """Show a video that's here on the whole screen. after: what to ask when it's done."""
+        showing = splash.Showing()
         try:
-            self.player, self.closing = (splash.play(path), after), False
+            showing.path, showing.player = path, splash.play(path)
         except core.Problem as e:
             self.tell("That didn't work", str(e))
+        else:
+            self.player = (showing, after)
 
     def watched(self):
         """Called all the time while a video plays."""
-        player, after = self.player
-        if player.poll() is None:
+        showing, after = self.player
+        if showing.player.poll() is None:
+            self.ended = None
             return
-        self.player, self.dirty = None, True
-        if player.returncode and not self.closing:             # closed by us, it ends with a number too
-            core.log(f"mpv ended with {player.returncode}: {splash.said()}")
+        self.ended = self.ended or time.time()
+        if not (showing.path or showing.trouble or showing.closed.is_set()) and time.time() - self.ended < 1:
+            return                                             # the last bit is still coming in
+        ours = showing.closed.is_set()
+        showing.closed.set()
+        self.player, self.ended, self.dirty = None, None, True
+        if showing.player.returncode and not ours:             # closed by us, it ends with a number too
+            core.log(f"mpv ended with {showing.player.returncode}: {splash.said()}")
             self.tell("That didn't work", "Batocera's video player closed with an error. Send a report from Help, and the reason goes along.")
+        elif showing.trouble and not ours:
+            self.tell("That didn't work", showing.trouble)
         else:
             after()
 
@@ -1340,8 +1353,7 @@ class App:
         self.dirty = True
         if self.player:
             if a in ("ok", "back"):
-                self.closing = True
-                self.player[0].terminate()
+                self.player[0].close()
             return
         if self.busy and self.can_stop and a == "back" and not self.stop.is_set():
             self.stop.set()
@@ -1900,7 +1912,7 @@ def main():
             app.draw()
         clock.tick(30)
     if app.player:
-        app.player[0].kill()
+        app.player[0].close()
     if app.worker and app.worker.is_alive():                   # closed from outside: let a change finish first
         if app.can_stop:
             app.stop.set()

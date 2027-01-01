@@ -39,12 +39,19 @@ CHATTER = re.compile(r"\[Environ\]|GET_VARIABLE|not implemented", re.I)
 WORRY = re.compile(r"\b(error|failed|cannot|can't|couldn't|unable|missing|not found|no such file|invalid|unsupported|exception)\b", re.I)
 
 
-def games(system):
-    """Everything in the folder that could be meant as a game, also what Batocera doesn't accept."""
+# what a game someone copied in can look like when Batocera doesn't accept it for that system
+ODD = {".7z", ".zip", ".rar", ".iso", ".cue", ".bin", ".img", ".mdf", ".nrg", ".ccd", ".gdi", ".cdi", ".chd", ".cso", ".ciso", ".pbp", ".ecm", ".m3u", ".rvz", ".wbfs", ".gcm", ".nkit",
+       ".z64", ".n64", ".v64", ".nes", ".fds", ".sfc", ".smc", ".gb", ".gbc", ".gba", ".nds", ".3ds", ".cia", ".cci", ".md", ".gen", ".smd", ".sms", ".gg", ".pce", ".pkg", ".nsp", ".xci"}
+NOT_GAMES = (".txt", ".xml", ".srm", ".sav", ".cfg", ".old", ".dat", ".png", ".jpg")
+NO_GAMES = {"library", "recordings", "imageviewer", "screenshots"}    # lists of Batocera's own pictures and videos
+
+
+def each(system):
+    """What's in the folder with an ending Batocera lists for the system, and what looks like a game with a wrong one. A game's own
+    data files don't count."""
     folder, good = core.systems()[system]
-    out = []
-    if not folder.is_dir():
-        return out
+    if system in NO_GAMES or not folder.is_dir():
+        return
     for here, files in core.walk(folder):
         if any(p.suffix.lower() in good for p in (here, *here.parents) if p != folder and p.is_relative_to(folder)):
             continue                                           # inside a folder that is a game
@@ -52,15 +59,27 @@ def games(system):
         for f in files:
             if f.lower().endswith((".cue", ".gdi")):
                 used |= {n.lower() for n in parts(here / f)}
-        out += [here / f for f in files if f.lower() not in used and not f.lower().endswith((".txt", ".xml", ".srm", ".sav", ".cfg", ".old", ".dat", ".png", ".jpg"))]
-        out += [d for d in sorted(here.iterdir()) if d.is_dir() and d.suffix.lower() in good]
-    return sorted(out, key=lambda p: p.name.lower())
+        left = [f for f in files if f.lower() not in used and not f.lower().endswith(NOT_GAMES)]
+        right = [f for f in left if Path(f).suffix.lower() in good]
+        if here == folder or not right:                        # next to a game that's fine, the others belong to it
+            right += [f for f in left if f not in right and Path(f).suffix.lower() in ODD]
+        yield from (here / f for f in right)
+        yield from (d for d in sorted(here.iterdir()) if d.is_dir() and d.suffix.lower() in good)
+
+
+def games(system):
+    return sorted(each(system), key=lambda p: p.name.lower())
 
 
 def systems():
-    names = core.system_titles()
-    found = [s for s, (folder, _) in core.systems().items() if folder.is_dir() and any(not f.name.startswith("_") and f.name not in ("gamelist.xml", "images", "videos", "manuals")
-                                                                                     for f in folder.iterdir())]
+    """Only the ones with a game in them."""
+    names, found = core.system_titles(), []
+    for s in core.systems():
+        try:
+            if next(each(s), None):
+                found.append(s)
+        except OSError as e:                                   # a folder on a drive that isn't there now
+            core.log(f"{s}: {e!r}")
     return sorted(((s, names.get(s, s)) for s in found), key=lambda x: x[1].lower())
 
 
