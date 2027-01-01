@@ -199,9 +199,9 @@ def test_doctor(monkeypatch, tmp_path):
 
 
 def test_only_real_games_to_choose_from(monkeypatch):
-    for n in ("Monkey/0.FON", "Monkey/0.MAP", "Monkey/voice.wav", "Monkey/monkey.scummvm", "Loom/DISK01.LEC", "Loom/loom.iso", "gamelist.xml.bak-20261207", "_info.txt (link)", "Game.sh.keys"):
+    for n in ("Monkey/0.FON", "Monkey/0.MAP", "Monkey/voice.wav", "Monkey/monkey.scummvm", "Loom/DISK01.LEC", "kq6/kq6.scummvm", "kq6/ACTORS/1.BIN", "kq6/ACTORS/2.iso", "Loom/music.BIN", "Loom/loom.iso", "gamelist.xml.bak-20261207", "_info.txt (link)", "Game.sh.keys"):
         put(core.ROMS / "scummvm" / n)
     put(core.ROMS / "psx/Packed.rar"), put(core.ROMS / "snes/_info.txt (link)"), put(core.ROMS / "nes/gamelist.xml.bak-20261207"), put(core.ROMS / "gba/music.mp3")
-    assert [g.name for g in doctor.games("scummvm")] == ["loom.iso", "monkey.scummvm"]
+    assert [g.name for g in doctor.games("scummvm")] == ["kq6.scummvm", "loom.iso", "monkey.scummvm"]
     assert [s for s, _ in doctor.systems()] == ["psx", "scummvm"]
     assert [g.name for g in doctor.games("psx")] == ["Packed.rar"]    # a wrong kind of file is what it's there to explain

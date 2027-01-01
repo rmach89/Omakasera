@@ -52,6 +52,7 @@ def each(system):
     folder, good = core.systems()[system]
     if system in NO_GAMES or not folder.is_dir():
         return
+    discs = ".cue" in good
     for here, files in core.walk(folder):
         if any(p.suffix.lower() in good for p in (here, *here.parents) if p != folder and p.is_relative_to(folder)):
             continue                                           # inside a folder that is a game
@@ -61,8 +62,8 @@ def each(system):
                 used |= {n.lower() for n in parts(here / f)}
         left = [f for f in files if f.lower() not in used and not f.lower().endswith(NOT_GAMES)]
         right = [f for f in left if Path(f).suffix.lower() in good]
-        if here == folder or not right:                        # next to a game that's fine, the others belong to it
-            right += [f for f in left if f not in right and Path(f).suffix.lower() in ODD]
+        if here == folder or here.parent == folder and not right:    # with a game that's fine, or deeper down, the others are a game's own files
+            right += [f for f in left if f not in right and Path(f).suffix.lower() in ODD and (discs or not f.lower().endswith((".bin", ".img")))]
         yield from (here / f for f in right)
         yield from (d for d in sorted(here.iterdir()) if d.is_dir() and d.suffix.lower() in good)
 

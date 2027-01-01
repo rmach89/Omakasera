@@ -386,7 +386,7 @@ Nobody has tried these on real hardware yet. Some raphnet adapters' buttons are 
 |---|---|
 | Find a video, look at it on a PC, and copy it to the `splash` folder | Choose **Splash videos**, watch one, press **Use it** |
 
-The video Batocera plays when it starts. There are 140 to choose from, many of them made by Snakervill, and the list shows who made each one when that's known. **Watch** plays it on the whole screen, straight from the internet. About a third have to come in first, because of how the file was made, and on slow internet a video can pause now and then. What came in is deleted again when you close the app, unless you press **Use it**. None come with the app.
+The video Batocera plays when it starts. There are 140 to choose from, many of them made by Snakervill, and the list shows who made each one when that's known. **Watch** plays it on the whole screen, straight from the internet. On slow internet it can pause now and then. What came in is deleted again when you close the app, unless you press **Use it**. None come with the app.
 
 - They go to `/userdata/splash`. Videos you copied there yourself show up too.
 - With several in there, Batocera picks a random one each time. To always see the same one, take the others out.
@@ -394,7 +394,7 @@ The video Batocera plays when it starts. There are 140 to choose from, many of t
 - Batocera doesn't look through links here, so the videos have to be on the main drive.
 - Some small boards only show a picture at the start. The choice isn't there on those.
 
-Tried on a real PC with Batocera 44: watching, closing, adding, taking out, Undo, and a video with sound at the start. Playing straight from the internet was only tried on a Linux PC so far, and Batocera 42 and 43 and other kinds of computers not at all.
+Tried on a real PC with Batocera 44: watching straight from the internet, closing, adding, taking out, Undo, and a video with sound at the start. Not tried: Batocera 42 and 43, other kinds of computers, and a slow or lost connection.
 
 ![Splash videos](images/splash.png)
 

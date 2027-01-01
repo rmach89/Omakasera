@@ -1275,7 +1275,7 @@ class App:
         if mine:
             self.pick_mine(mine, name)
             return
-        got, text = {}, f"{core.size_text(o['size'])} to download. Watch plays it straight from the internet. Some have to come in first."
+        got, text = {}, f"{core.size_text(o['size'])} to download. Watch plays it straight from the internet."
         if seen:
             long = seen.path and splash.seconds(seen.path)             # not known when it was closed halfway
             text = (f"It's {long} seconds long. " if long else "") + "Batocera's menu opens when the video ends, or after 90 seconds."
@@ -1306,16 +1306,19 @@ class App:
             self.ended = None
             return
         self.ended = self.ended or time.time()
-        if not (showing.path or showing.trouble or showing.closed.is_set()) and time.time() - self.ended < 1:
+        if not (showing.path or showing.trouble or showing.closed.is_set() or showing.player.returncode) and time.time() - self.ended < 1:
             return                                             # the last bit is still coming in
-        ours = showing.closed.is_set()
+        ours, code = showing.closed.is_set() or showing.player.returncode == splash.CLOSED, showing.player.returncode
         showing.closed.set()
         self.player, self.ended, self.dirty = None, None, True
-        if showing.player.returncode and not ours:             # closed by us, it ends with a number too
-            core.log(f"mpv ended with {showing.player.returncode}: {splash.said()}")
+        if code and not ours:                                  # closed by us, it ends with a number too
+            core.log(f"mpv ended with {code}: {splash.said()}")
             self.tell("That didn't work", "Batocera's video player closed with an error. Send a report from Help, and the reason goes along.")
         elif showing.trouble and not ours:
             self.tell("That didn't work", showing.trouble)
+        elif not ours and showing.cut_short():
+            core.log(f"mpv ended after {time.time() - showing.began:.0f} seconds, {'with' if showing.path else 'without'} the whole video: {splash.said()}")
+            self.tell("It stopped too early", "The video ended before its end. Try again, or press Use it, which downloads all of it first.")
         else:
             after()
 

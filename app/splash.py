@@ -10,8 +10,8 @@ import re
 import shutil
 import struct
 import subprocess
-import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,6 +25,7 @@ FOLDER, PREVIEW = core.USERDATA / "splash", core.DATA / "preview"
 SCRIPT = Path(os.environ.get("OMK_SPLASH_SCRIPT", "/etc/init.d/S28splash"))
 BOOT = Path(os.environ.get("OMK_BOOT_CONF", "/boot/batocera-boot.conf"))
 SAID = core.DATA / "mpv.log"                                   # what the player had to say, for when it doesn't work
+CLOSED = 10                                                    # how the player ends when a key closed it, so that an end too early stands out
 BIGGEST = 200_000_000
 SHORT = {"DBZ", "EDM", "GPU", "UFO", "DC", "TV"}               # words that stay in capitals
 LOST = "The connection was lost before the whole video was in. Try again."
@@ -115,12 +116,17 @@ class Showing:
     """A video on the screen, and the download that feeds it when it plays while it comes in."""
 
     def __init__(self):
-        self.player, self.path, self.trouble, self.closed = None, None, None, threading.Event()
+        self.player, self.path, self.trouble, self.closed, self.began = None, None, None, threading.Event(), time.time()
 
     def close(self):
         self.closed.set()                                      # the download ends with it
         if self.player:
             self.player.terminate()
+
+    def cut_short(self):
+        """Once the player ended by itself: whether that was before the whole video was in, or before all of it was shown."""
+        long = self.path and seconds(self.path)
+        return not self.path or bool(long) and time.time() - self.began < long - 2
 
 
 def receive(offer, say, stop, piece_in=None):
@@ -129,10 +135,10 @@ def receive(offer, say, stop, piece_in=None):
     target = PREVIEW / offer["name"]
     tidy()
     PREVIEW.mkdir(parents=True)
-    got = 0
+    part, got = PREVIEW / f".part-{time.time_ns()}", 0
     sum_ = hashlib.sha1(b"blob %d\0" % offer["size"], usedforsecurity=False)    # how GitHub names a file by what's in it
     try:
-        with tempfile.NamedTemporaryFile(dir=PREVIEW, prefix=".part-", delete=False) as out, ask("file/" + urllib.parse.quote(offer["name"], safe="")) as reply:
+        with part.open("xb") as out, ask("file/" + urllib.parse.quote(offer["name"], safe="")) as reply:
             while piece := reply.read1(1 << 18):
                 if stop.is_set():
                     raise core.Problem("Stopped. Nothing was changed.")
@@ -154,7 +160,7 @@ def receive(offer, say, stop, piece_in=None):
         raise core.Problem(LOST)
     if sum_.hexdigest() != offer["sha"]:
         raise core.Problem("The download is damaged, so it wasn't used. Try again.")
-    os.replace(out.name, target)
+    part.replace(target)
     return target
 
 
@@ -195,7 +201,8 @@ def show(offer, say, stop):
                 showing.player = play(path)
             showing.path = path
         except Exception as e:
-            core.log(f"splash: {offer['name']}: {e!r}")
+            if not halt.is_set():                              # closing it is no error
+                core.log(f"splash: {offer['name']}: {e!r}")
             showing.trouble = str(e) if isinstance(e, core.Problem) else f"Something went wrong. Details are in {core.LOG}."
         finally:
             if showing.player and showing.player.feed:
@@ -255,7 +262,7 @@ def play(path=None):
     plays what's written to its feed, and waits when that comes in too slowly."""
     # only options every mpv has: Batocera's is built without Lua, and one that goes with that, like --no-osc, keeps it from opening
     keys = core.DATA / "mpv-keys.conf"
-    core.write_atomic(keys, b"".join(b"%s quit\n" % k for k in (b"ESC", b"ENTER", b"KP_ENTER", b"SPACE", b"BS", b"MBTN_LEFT")))
+    core.write_atomic(keys, b"".join(b"%s quit %d\n" % (k, CLOSED) for k in (b"ESC", b"ENTER", b"KP_ENTER", b"SPACE", b"BS", b"q", b"MBTN_LEFT", b"CLOSE_WIN")))
     # A video that's still coming in has its own pipe, not stdin: when mpv tries a screen without a desktop, it can close that by mistake
     ours = theirs = None
     try:
@@ -263,6 +270,7 @@ def play(path=None):
             theirs, ours = os.pipe()
         with SAID.open("wb") as said:
             player = subprocess.Popen([os.environ.get("OMK_MPV", "mpv"), "--no-config", "--msg-level=all=error", "--fullscreen", "--ontop", "--hwdec=auto-safe", "--audio-fallback-to-null=yes",
+                                       "--input-default-bindings=no",
                                        f"--input-conf={keys}", *([str(path)] if path else ["--cache=yes", f"fd://{theirs}"])],
                                       stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT, pass_fds=() if path else (theirs,))
     except OSError as e:

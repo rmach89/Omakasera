@@ -125,7 +125,7 @@ def test_by_controller(relay, monkeypatch, tmp_path):
     mpv = put(tmp_path / "mpv", f"""#!/bin/sh
 for f; do case "$f" in
     --no-config|--msg-level=*|--fullscreen|--ontop|--hwdec=*|--input-conf=*|/*) ;;
-    --cache=*|--audio-fallback-to-null=*|fd://*) ;;
+    --cache=*|--audio-fallback-to-null=*|--input-default-bindings=*|fd://*) ;;
     *) echo "Error parsing commandline option $f: option not found"; exit 1 ;;    # as Batocera's mpv does, which has no Lua
 esac; done
 trap 'kill $!; exit 4' TERM
@@ -226,6 +226,7 @@ def test_plays_while_it_comes_in(monkeypatch, player):
     assert slow.pieces and not showing.path and soon(lambda: player.exists() and player.stat().st_size == 60_000)
     slow.go.release(99)
     assert showing.player.wait(5) == 0 and soon(lambda: showing.path) and player.read_bytes() == data
+    assert showing.path.stat().st_mode & 0o777 == 0o666 & ~os.umask(os.umask(0o22))    # like any other file, also once it's in
     assert splash.get(offer, say, threading.Event()) == showing.path and not showing.trouble    # Use it has it already
 
 
@@ -255,9 +256,32 @@ def test_lost_or_closed_while_it_plays(monkeypatch, player):
     a.act("back")                                              # closed halfway: no error, no length, and the rest isn't fetched
     slow.go.release(1)
     assert soon(lambda: a.watched() or not a.player)
+    assert "Stopped" not in core.LOG.read_text()
     assert a.dialog["title"] == "Use A?" and "seconds long" not in a.dialog["text"]
     pygame.time.wait(50)
     assert len(slow.pieces) >= 1 and not (splash.PREVIEW / "a.mp4").exists()
+
+
+def test_an_end_that_comes_too_early(monkeypatch, tmp_path):
+    """mpv stops by itself: fine after the whole film, but not before. With a key it's never a failure, and never in the log."""
+    mpv = put(tmp_path / "mpv", "#!/bin/sh\nexit $(cat " + str(tmp_path / "code") + ")\n")
+    mpv.chmod(0o755)
+    monkeypatch.setenv("OMK_MPV", str(mpv))
+    pygame.init()
+    a = app.App(pygame.display.set_mode((640, 480)))
+    wait(a)
+    film, asked = put(tmp_path / "f.mp4", MOVIE), []           # 9 seconds
+    for code, ago, whole, want in ((0, 0, True, "early"), (0, 9, True, None), (0, 60, False, "early"), (splash.CLOSED, 0, True, None), (splash.CLOSED, 0, False, None), (2, 9, True, "error")):
+        put(tmp_path / "code", str(code)), asked.clear(), core.LOG.unlink(missing_ok=True)
+        a.dialog = None
+        a.watch(film, lambda: asked.append(1))
+        showing = a.player[0]
+        showing.began -= ago
+        showing.path = film if whole else None
+        assert soon(lambda: a.watched() or not a.player)
+        assert bool(asked) == (want is None) and (want is None or want in a.dialog["title"] + a.dialog["text"]), (code, ago, whole)
+        assert core.LOG.exists() == (want is not None)
+    assert b"ESC quit 10" in (core.DATA / "mpv-keys.conf").read_bytes()
 
 
 def test_failures_are_told(relay, monkeypatch):
