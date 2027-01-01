@@ -1275,7 +1275,10 @@ class App:
             self.show("Get a splash video", f"{len(got['offers'])} to choose from" + ("" if new == len(got["offers"]) else f". The {new} you don't have come first" if new else ". You have them all"), items)
 
         def items():
-            out = []
+            out, new = [], [o for o in got["offers"] if not splash.here(o, self.splash or [])]
+            if len(new) > 1:
+                out.append({"label": f"Download all {len(new)}" + ("" if len(new) == len(got["offers"]) else " you don't have"), "line": core.size_text(sum(o["size"] for o in new)), "go": True,
+                            "act": lambda: self.ask_videos(new)})
             for o in got["offers"]:
                 name, by = splash.title(o["name"])
                 out.append({"label": name, "line": (f"By {by}, " if by else "") + core.size_text(o["size"]), "tick": bool(splash.here(o, self.splash or [])),
@@ -1285,6 +1288,21 @@ class App:
             got["offers"] = splash.offers()
             got["had"] = [bool(splash.here(o, self.splash or [])) for o in got["offers"]]
         self.job(look, ready, "Getting the list...")
+
+    def ask_videos(self, new):
+        got = {}
+
+        def done():
+            n, bad, why = got["all"]
+            text = f"{n} {'video is' if n == 1 else 'videos are'} in."
+            if bad:
+                text += f"|{len(bad)} didn't come in right: {', '.join(bad[:6])}{' and more' if len(bad) > 6 else ''}. Try again later."
+            if why and why != "Stopped.":
+                text += f"|{why}"
+            self.tell("Stopped" if why == "Stopped." else "Not all of them" if why or bad else "All in", text + ("|Choose Download all again to go on with the rest." if why else ""))
+        self.ask("Download them all?", f"{len(new)} videos, {core.size_text(sum(o['size'] for o in new))}. Back stops it and keeps the ones that are in.|"
+                 "Batocera then picks one at random each time it starts. One Undo takes these out again.",
+                 ("Download", lambda: self.slowly(lambda say, stop: got.update(all=splash.add_all(new, say, stop)), done, "Getting the videos...", self.look_splash)), ("Cancel", None))
 
     def pick_video(self, o, name, seen=None):
         """seen: what was shown, once it was watched."""

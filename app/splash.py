@@ -27,6 +27,7 @@ SCRIPT = Path(os.environ.get("OMK_SPLASH_SCRIPT", "/etc/init.d/S28splash"))
 BOOT = Path(os.environ.get("OMK_BOOT_CONF", "/boot/batocera-boot.conf"))
 SAID = core.DATA / "mpv.log"                                   # what the player had to say, for when it doesn't work
 CLOSED = 10                                                    # how the player ends when a key closed it, so that an end too early stands out
+SPARE, PAUSE = 1 << 30, 3                                       # what stays free on the drive, and the seconds before trying again
 BIGGEST = 200_000_000
 SHORT = {"DBZ", "EDM", "GPU", "UFO", "DC", "TV"}               # words that stay in capitals
 LOST = "The connection was lost before the whole video was in. Try again."
@@ -148,6 +149,10 @@ class Showing:
         return not self.path or bool(long) and time.time() - self.began < long - 2
 
 
+class Bad(core.Problem):
+    """Something is wrong with this one video. Others can still be fine."""
+
+
 def receive(offer, say, stop, piece_in=None):
     """Download one. Returns its place. Only the last one is kept, until the app closes, so choosing it afterwards doesn't download it again.
     piece_in: gets every piece as it comes in."""
@@ -171,6 +176,8 @@ def receive(offer, say, stop, piece_in=None):
                     piece_in(piece)
     except urllib.error.URLError as e:
         core.log(f"splash: {offer['name']}: {e!r}")
+        if getattr(e, "code", 0) == 404:
+            raise Bad("That video isn't there any more. Open the list again.") from None
         raise core.Problem(OFFLINE) from None
     except (ConnectionError, TimeoutError, core.http.client.HTTPException) as e:
         core.log(f"splash: {offer['name']} at {got}: {e!r}")
@@ -178,7 +185,7 @@ def receive(offer, say, stop, piece_in=None):
     if got < offer["size"]:
         raise core.Problem(LOST)
     if sum_.hexdigest() != offer["sha"]:
-        raise core.Problem("The download is damaged, so it wasn't used. Try again.")
+        raise Bad("The download is damaged, so it wasn't used. Try again.")
     part.replace(target)
     return target
 
@@ -247,6 +254,48 @@ def add(offer, say, stop):
         shutil.move(video, target)
     name = title(offer["name"])[0]
     return f"{name} is in. Batocera picks one of your {len(scan())} at random" if len(scan()) > 1 else f"{name} plays when Batocera starts"
+
+
+def add_all(offers, say, stop):
+    """All of these, as one change. Stopping, or losing the connection, keeps the ones that are in, and the next time only gets the rest.
+    Returns (how many are in, the ones that were no good, why it ended early or None)."""
+    if FOLDER.is_symlink():
+        raise core.Problem(trouble() + ".")
+    need, done, bad, why = sum(o["size"] for o in offers), 0, [], None
+    free = shutil.disk_usage(core.near(FOLDER)).free
+    if free < need + SPARE:
+        raise core.Problem(f"They take {core.size_text(need)}, and {core.size_text(free)} is free. Batocera needs some of that too, so choose the ones you like instead.")
+    with core.change("Splash videos: Download all") as c:
+        for i, offer in enumerate(offers, 1):
+            target = FOLDER / offer["name"]
+            if target.exists():
+                continue
+            tell, before = lambda text, i=i: say(f"Video {i} of {len(offers)}... {text.split()[-1]}"), len(c.steps)
+            try:
+                for left in (2, 1, 0):
+                    try:
+                        video = get(offer, tell, stop)
+                        break
+                    except Bad:
+                        raise
+                    except core.Problem:                       # a short hiccup shouldn't end a long download
+                        if not left or stop.wait(PAUSE):
+                            raise
+                c.tree(target)
+                FOLDER.mkdir(parents=True, exist_ok=True)
+                shutil.move(video, target)
+                done += 1
+            except Bad:
+                bad.append(title(offer["name"])[0])
+            except (core.Problem, OSError) as e:               # not out of here, or the change takes back the ones that are in
+                if len(c.steps) > before:
+                    core.undo_steps(c, 1)
+                if isinstance(e, OSError):
+                    core.log(f"splash: {offer['name']}: {e!r}")
+                why = "Stopped." if stop.is_set() else str(e) if isinstance(e, core.Problem) else f"The drive refused that: {e.strerror or e}."
+                break
+    tidy()
+    return done, bad, why
 
 
 def remove(video):
