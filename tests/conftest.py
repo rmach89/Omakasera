@@ -6,7 +6,7 @@ from pathlib import Path
 BOX = Path(tempfile.mkdtemp())
 EMULATORS = {"n64": ("mupen64plus", "glide64mk2"), "nds": ("libretro", "melonds"), "psx": ("libretro", "pcsx_rearmed"), "nes": ("libretro", "fceumm")}
 os.environ |= {"OMK_USERDATA": str(BOX / "userdata"), "OMK_ES_SHARE": str(BOX / "es"), "OMK_MENU": "http://127.0.0.1:9", "SDL_VIDEODRIVER": "dummy",
-               "OMK_BIN": str(BOX / "bin"), "OMK_RUN": str(BOX / "run")}
+               "OMK_BIN": str(BOX / "bin"), "OMK_RUN": str(BOX / "run"), "OMK_VERSION": str(BOX / "batocera.version")}
 sys.path.insert(0, str(Path(__file__).parents[1] / "app"))
 import shutil  # noqa: E402
 

@@ -47,7 +47,7 @@ def place(system, game):
     folder, stem = core.SAVES / system, Path(game).stem
     if system == "nds":
         ending = ".sav" if emulator == "melonds" else {"melonds": ".sav", "melondsds": ".srm", "desmume": ".dsv"}.get(core_name) if emulator == "libretro" else None
-        return folder / f"{stem}{ending}" if ending else None
+        return (core.melonds_saves() if emulator == "melonds" else folder) / f"{stem}{ending}" if ending else None
     if emulator == "mgba":
         return folder / f"{stem}.sav"
     return folder / f"{stem}.srm" if emulator in ("libretro", None) else None

@@ -36,7 +36,8 @@ def bottle(game):
     """The Windows that belongs to a game. A .wine game is one itself; the others get theirs at the first start."""
     if game.suffix.lower() == ".wine":
         return game if (game / "drive_c").is_dir() else None
-    found = [p for p in BOTTLES.glob("*/*") if p.name == f"{game.name}.wine" and (p / "drive_c").is_dir()]
+    home = BOTTLES if core.batocera() >= 39 else core.SAVES / "windows"
+    found = [p for p in home.glob("*/*") if p.name == f"{game.name}.wine" and (p / "drive_c").is_dir()]
     return max(found, key=lambda p: p.stat().st_mtime, default=None)
 
 
@@ -151,6 +152,14 @@ def save_folders(game):
 
 def settings(game):
     return next((p for p in sorted(game.iterdir()) if p.name == "autorun.cmd"), None)
+
+
+def can_keep():
+    """Batocera 42 and newer can keep a game's saves apart from its Windows."""
+    try:
+        return b"SAVEDIR" in Path(TOOL).read_bytes()
+    except OSError:
+        return core.batocera() >= 42
 
 
 def kept(game):

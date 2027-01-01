@@ -50,7 +50,7 @@ def emulator_folder(system, game=""):
     if system == "n64":
         return n64_folder("cache" if game.endswith(CACHED) else "hires_texture")
     return {"ps2": core.CONFIGS / "PCSX2/textures", "nes": core.USERDATA / "bios/HdPacks", "psp": core.CONFIGS / "ppsspp/PSP/TEXTURES",
-            "3ds": core.SAVES / "3ds/azahar-emu/load/textures",
+            "3ds": core.SAVES / "3ds" / ("citra-emu" if core.citra() else "azahar-emu") / "load/textures",
             "psx": core.CONFIGS / "duckstation/textures"}.get(system, core.SAVES / "dolphin-emu/Load/Textures")
 
 
@@ -404,7 +404,7 @@ def add(pack, games, progress=lambda percent: None):
         shutil.rmtree(STAGING, ignore_errors=True)
     if key or stays and path.exists():
         remember(key or pack_key(path), {"system": system, "games": list(games)})
-    needs = {"ps2": "pcsx2", "gamecube": "dolphin", "wii": "dolphin", "psp": "ppsspp", "3ds": "azahar", "psx": "duckstation"}.get(system)
+    needs = {"ps2": "pcsx2", "gamecube": "dolphin", "wii": "dolphin", "psp": "ppsspp", "3ds": "citra" if core.citra() else "azahar", "psx": "duckstation"}.get(system)
     if needs and (now := core.emulator_of(system)[0]) and not now.startswith(needs) and (now == "libretro" or system == "psx"):
         if system == "psx":
             return "Added. It needs DuckStation: choose it in the game's advanced options. It has its own memory cards"
@@ -416,6 +416,8 @@ def turn_on(this, system, games):
     """The settings that make the emulator use packs. N64 and NES games also need an emulator that can, for that game only."""
     if system in SWITCH:
         option, value = SWITCH[system]
+        if system == "3ds" and core.citra():
+            option = "citra_custom_textures"
         this.conf({f"{system}.{option}": value})
     if system not in ("n64", "nes"):
         return

@@ -25,11 +25,31 @@ CONF = USERDATA / "system/batocera.conf"
 DATA = USERDATA / "system/add-ons" / SLUG
 HISTORY, KEPT = DATA / "history", DATA / "kept"
 LOG = USERDATA / "system/logs" / f"{SLUG}.log"
+VERSION = Path(os.environ.get("OMK_VERSION", "/usr/share/batocera/batocera.version"))
 CONTENT = USERDATA / "updates_dlc"      # the same layout as the Switch add-on's updates_dlc/switch-content
 
 
 class Problem(Exception):
     """Something to tell the player, in plain words."""
+
+
+def batocera():
+    """Which Batocera this is, such as 41. One that can't be read counts as a new one. What can be looked up, such as whether a
+    program or an option is there, is looked up instead: this is only for what behaves differently without showing it."""
+    with contextlib.suppress(OSError):
+        if m := re.match(r"\s*(\d+)", VERSION.read_text(errors="replace")):
+            return int(m[1])
+    return 999
+
+
+def citra():
+    """Whether Citra plays 3DS games. Azahar took its place in Batocera 42."""
+    return batocera() < 42
+
+
+def melonds_saves():
+    """Where the melonDS that isn't part of RetroArch keeps its saves."""
+    return SAVES / ("nds" if batocera() >= 41 else "melonds")
 
 
 def seven(*args, timeout=None):

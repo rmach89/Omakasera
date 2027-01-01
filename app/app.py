@@ -326,7 +326,7 @@ class App:
              (f"{ports} TO SET UP", True) if ports else ("ALL GOOD", False), self.open_ports),
             ("textures", "HD texture packs", "Sharper N64, NES, PlayStation, GameCube, Wii, PSP and 3DS games. Drop a pack in, press a button.",
              (f"{packs} TO ADD", True) if packs else (f"{len(self.have)} IN USE", False) if self.have else ("ADD ONE", False), self.open_textures),
-            ("wiiu", "Updates & DLC", "For Wii U, 3DS, PS3, PS4, Vita and PSP games. Copy them to one folder, press a button.",
+            ("wiiu", "Updates & DLC", f"For Wii U, {'3DS, ' if threeds.available() else ''}PS3, {'PS4, ' if sony.has_ps4() else ''}Vita and PSP games. Copy them to one folder, press a button.",
              (f"{wii} TO SET UP", True) if wii else (f"{ready_too} READY", False) if ready_too else ("ADD SOME", False), self.open_wiiu),
             ("slot2", "GBA games in DS games", "Bring Pokemon from your GBA games to your DS games, like on the first Nintendo DS.",
              (f"{linked} IN", False) if linked else (f"{match} MATCH" + ("ES" if match > 1 else ""), False) if match else ("HAVE A LOOK", False), self.open_slot2),
@@ -416,7 +416,8 @@ class App:
         if not items:
             items.append({"label": "Nothing to set up", "line": "Every game Omakasera knows about can be started.", "tick": None})
         if self.wingames:
-            items.append({"label": "Windows games: parts and saves", "line": "For a game that won't start, or to keep its saves safe", "help": True,
+            items.append({"label": "Windows games: parts and saves" if winparts.can_keep() else "Windows games: parts",
+                          "line": "For a game that won't start" + (", or to keep its saves safe" if winparts.can_keep() else ""), "help": True,
                           "act": lambda: self.browse("Which game?", [("windows", "Windows")], lambda s: self.wingames, lambda s, g: self.open_windows(g))})
         items.append({"label": "What does it find?", "line": "Where games go, and which ones", "help": True, "act": lambda: self.tell(
             "What it finds", f"Copy a game's whole folder into its system's folder in roms on {SHARE}, then look again.|"
@@ -442,6 +443,8 @@ class App:
             if len(got["uses"]) < len(winparts.PARTS):
                 out.append({"label": "Add another part", "line": "If a guide for the game names one", "help": True, "act": lambda: self.show("Which part?", game.stem, lambda: [
                     {"label": title, "line": part, "act": lambda part=part, title=title: self.ask_part(game, part, title, look)} for part, title, _ in winparts.PARTS if part not in dict(got["uses"])])})
+            if not winparts.can_keep():
+                return out
             if got["kept"]:
                 out.append({"label": "Its saves are kept safe", "line": got["kept"].rsplit("/", 1)[-1] + ", in saves/windows", "tag": "SAVES", "tick": True})
             for place, size in got["saves"][:8] if not got["kept"] else ():
@@ -450,7 +453,7 @@ class App:
             if not got["kept"] and not got["saves"]:
                 out.append({"label": "No saves found", "line": "Save in the game once, then look here again. Some games save in their own folder, which is safe already", "tick": None})
             return out
-        self.job(look, lambda: self.show(game.stem, "Parts of Windows it uses, and where it saves", items), "Looking at the game...")
+        self.job(look, lambda: self.show(game.stem, "Parts of Windows it uses" + (", and where it saves" if winparts.can_keep() else ""), items), "Looking at the game...")
 
     def ask_part(self, game, part, title, look):
         got = {}
@@ -992,8 +995,8 @@ class App:
             act = (lambda: self.ask_firmware(ready)) if f["state"] == "new" else (lambda f=f: self.tell(f["name"], firmware.HOW[f["kind"]] + f"|Copy it to the bios folder on {SHARE}, then look again.")) if f["state"] == "gone" else None
             items.append({"label": f["name"], "line": f["line"], "tag": "FIRMWARE", "new": f["state"] == "new", "warn": f["state"] == "gone", "tick": True if f["state"] == "wait" else None, **({"act": act} if act else {})})
         items.append({"label": "Where do they go?", "line": "Folders and how it works", "help": True, "act": lambda: self.tell(
-            "Where updates and DLC go", f"In updates_dlc on {SHARE}, each system has a folder: wiiu-content, 3ds-content, ps3-content, ps4-content, psvita-content and psp-content. "
-            "Inside are updates and dlc.|Wii U: the folder with code, content and meta in it|3DS: decrypted .cia|PS3 and PS4: .pkg|PS Vita: .zip or .vpk|PSP: the folder with the game's ID as its name, or a zip of it|"
+            "Where updates and DLC go", f"In updates_dlc on {SHARE}, each system has a folder, such as wiiu-content or psp-content. "
+            "Inside are updates and dlc.|Wii U: the folder with code, content and meta in it|" + ("3DS: decrypted .cia|" if threeds.available() else "") + f"PS3{' and PS4' if sony.has_ps4() else ''}: .pkg|PS Vita: .zip or .vpk|PSP: the folder with the game's ID as its name, or a zip of it|"
             "Xbox 360 and Switch have managers of their own.")})
         items.append({"label": "Look again", "line": "After copying something in", "help": True, "act": lambda: self.do(lambda: None, "Looking...")})
         return items
@@ -1095,8 +1098,8 @@ class App:
         items = [{"label": "Send to the developer", "line": "Something is wrong, or you tried something and it works", "go2": True, "act": self.open_report},
                  {"label": "Why won't this game start?", "line": "Checks a game for the usual causes", "act": self.open_doctor},
                  {"label": "Check my arcade games", "line": "Finds the ones that can't start, and why", "act": self.open_arcade}]
-        items += [{"label": name, "line": line, "act": lambda t=(name, line, steps): self.show_steps(*t)} for name, line, steps in helping.TOPICS]
-        return items + [{"label": f"Omakasera {update.version()}", "line": "github.com/rmach89/Omakasera", "help": True, "act": lambda: self.tell(
+        items += [{"label": name, "line": line, "act": lambda t=(name, line, steps): self.show_steps(*t)} for name, line, steps in helping.topics()]
+        return items + [{"label": f"Omakasera {update.version()}" + (f" on Batocera {core.batocera()}" if core.batocera() < 999 else ""), "line": "github.com/rmach89/Omakasera", "help": True, "act": lambda: self.tell(
             "About", "Omakase means \"I'll leave it to you\". Unofficial, and not made by the Batocera team. Free software, GPL-2.0-or-later. "
             "Controller buttons partly from SDL's community database and Linux's open drivers.")}]
 

@@ -17,6 +17,11 @@ CODE = {"pcsx2_texture_replacements": "PS2 texture option", "hires_textures": "G
         "mcpx_1.0.bin": "xemu's files", "../../../bios/ps2": "PCSX2's BIOS folder", "'Textures'|\"Textures\"": "PCSX2's texture folder"}
 
 
+# Names that came later than Batocera 38, the oldest one the app runs on. The app does without them there.
+SINCE = {"Dolphin's save folder": 41, "MAME 2003-Plus' list of games": 39, "PCSX2's BIOS folder": 41, "wine-bottles in batocera-wine": 39, "3DS texture option": 42, "Azahar": 42,
+         "whether an emulator crashed": 42, '"SAVEDIR" in batocera-wine': 42}
+BEFORE = {"citra_custom_textures": "Citra's texture option", "3ds/citra-emu|\"3ds\" / \"citra-emu\"": "Citra's folder"}
+
 MENU = "https://raw.githubusercontent.com/batocera-linux/batocera-emulationstation"
 
 
@@ -32,12 +37,13 @@ def menu(root):
 
 def main(root):
     text = []
+    number = int(re.search(r"BATOCERA_SYSTEM_VERSION\s*=\s*(\d+)", (root / "package/batocera/core/batocera-system/batocera-system.mk").read_text())[1])
     for folder in ("python-src", "package/batocera/core/batocera-configgen", "package/batocera/emulators"):
         for path in (root / folder).rglob("*") if (root / folder).is_dir() else ():
             if path.suffix in (".py", ".yml", ".mk", ".patch") and path.is_file():
                 text.append(path.read_text(errors="replace"))
     text = "\n".join(text)
-    missing = [what for names, what in CODE.items() if not any(n in text for n in names.split("|"))]
+    missing = [what for names, what in (CODE | (BEFORE if number < 42 else {})).items() if not any(n in text for n in names.split("|"))]
     checker = root / "package/batocera/core/batocera-scripts/scripts/batocera-systems"
     if checker.exists() and not re.search(r"^systems = \{$", checker.read_text(), re.M):
         missing.append("the list in the BIOS checker")
@@ -49,8 +55,7 @@ def main(root):
     wine = next(root.glob("package/batocera/*/batocera-wine/batocera-wine"), None)
     script = wine.read_text() if wine else ""
     missing += [f"{what} in batocera-wine" for what in ('"tricks"', '"SAVEDIR"', "wine-bottles", "autorun.cmd") if what not in script]
-    number = re.search(r"BATOCERA_SYSTEM_VERSION\s*=\s*(\d+)", (root / "package/batocera/core/batocera-system/batocera-system.mk").read_text())
-    if number and int(number[1]) >= 44:
+    if number >= 44:
         for name, parts in (("ps3.toolbox", ("def unsquashfs(", "def build_dev_hdd0(", "def create_squashfs(", "def scan_groups(")),
                             ("ps4.toolbox", ("class PkgReader", "class PkgSource", "def process_group(", "def format_version(", "class Progress"))):
             text_ = (root / "package/batocera/core/batocera-desktopapps/toolbox" / name)
@@ -65,6 +70,7 @@ def main(root):
     script = player.read_text() if player.exists() else ""
     missing += [f"{what} in the splash video script" for what in ("SPLASH_DIR=/userdata/splash", "mp4", "splash.screen.enabled", "/usr/bin/mpv") if what not in script]
     missing += menu(root)
+    missing = [what for what in missing if number >= SINCE.get(what, 0)]
     for what in missing:
         print(f"::error::Not found in this Batocera any more: {what}")
     print("Everything is still there." if not missing else "")
