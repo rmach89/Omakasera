@@ -115,7 +115,7 @@ def seven(*args, timeout=120):
     try:
         done = core.seven(*args, timeout=timeout)
     except FileNotFoundError:
-        raise core.Problem("This computer can't open that kind of archive. Use a .zip, or unpack it first.") from None
+        raise core.Problem("This computer can't open that kind of archive. Unpack it first.") from None
     except subprocess.TimeoutExpired:
         raise core.Problem("Opening the archive took too long.") from None
     if done.returncode > 1:
@@ -497,8 +497,9 @@ def unpack(path, games, progress):
         except NotImplementedError:                            # a compression Python doesn't know
             pass
         except (zipfile.BadZipFile, EOFError, zipfile.zlib.error, RuntimeError) as e:
-            core.log(f"{path}: {e!r}")
-            raise core.Problem("That zip is damaged or has a password.") from None
+            if "(missing)" not in str(e):                      # or one that Batocera's Python comes without
+                core.log(f"{path}: {e!r}")
+                raise core.Problem("That zip is damaged or has a password.") from None
     raw = STAGING / "all"
     seven("x", "-y", "-p", f"-o{raw}", "--", str(path), timeout=7200)
     for name, _ in wanted:

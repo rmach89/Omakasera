@@ -1,6 +1,8 @@
+import lzma
 import random
 import shutil
 import subprocess
+import sys
 import zipfile
 import zlib
 
@@ -92,19 +94,68 @@ def test_bps_and_ups_find_their_game(kind, build):
 
 
 @pytest.mark.skipif(not shutil.which("xdelta3"), reason="needs xdelta3")
-@pytest.mark.parametrize("packing", ["none", "lzma"])
-def test_xdelta_like_the_real_one(tmp_path, packing):
+@pytest.mark.parametrize("packing", ["none", "lzma", "lzma without Python's own"])
+def test_xdelta_like_the_real_one(monkeypatch, tmp_path, packing):
+    if packing not in ("none", "lzma"):                        # like Batocera 41, and newer ones that don't run on a PC
+        monkeypatch.setitem(sys.modules, "lzma", None)
     a = put(tmp_path / "a", ROM * 40)
     big = bytearray(ROM * 40)
     for _ in range(900):
         at = rnd.randrange(len(big) - 3000)
         big[at:at + 40] = rnd.randbytes(40) if rnd.random() < .5 else big[at + 100:at + 140]
     b = put(tmp_path / "b", bytes(big) + b"text " * 9000 + b"end")
-    subprocess.run(["xdelta3", "-e", "-f", "-S", packing, "-W", "262144", "-s", a, b, tmp_path / "p"], check=True)
+    subprocess.run(["xdelta3", "-e", "-f", "-S", packing.split()[0], "-W", "262144", "-s", a, b, tmp_path / "p"], check=True)
     patches.run(None, a.read_bytes(), (tmp_path / "p").read_bytes(), tmp_path / "out")
     assert (tmp_path / "out").read_bytes() == b.read_bytes()
     with pytest.raises(core.Problem):
         patches.run(None, bytes(len(ROM) * 40), (tmp_path / "p").read_bytes(), tmp_path / "out")
+
+
+@pytest.mark.parametrize("without", [False, True])
+def test_xdelta_with_a_packed_part(monkeypatch, tmp_path, without):
+    """Made by hand, so that it's also tested where there's no xdelta3: one packed window, one that isn't."""
+    patch = b"\xd6\xc3\xc4\0\1\2"
+    texts = [b"Hello from a patch! " * 5, b"And the second part. " * 5]
+    for text in texts:
+        packed = text == texts[0]
+        data = bytes([len(text)]) + lzma.compress(text) if packed else text
+        rest = bytes([len(text), packed]) + patches_vint(len(data)) + b"\2\0" + data + bytes([1, len(text)])
+        patch += b"\0" + patches_vint(len(rest)) + rest
+    if without:
+        monkeypatch.setitem(sys.modules, "lzma", None)
+        if not shutil.which("xz"):
+            pytest.skip("needs xz")
+    patches.run(None, b"old", patch, tmp_path / "out")
+    assert (tmp_path / "out").read_bytes() == b"".join(texts)
+    for bad in (patch.replace(b"\xfd7zXZ", b"\xfd7zXX"), patch[:-30], patch[:4] + b"\0" + patch[6:]):
+        with pytest.raises((core.Problem, IndexError, ValueError)):
+            patches.run(None, b"old", bad, tmp_path / "out2")
+    if without:
+        monkeypatch.setenv("PATH", str(tmp_path))
+        with pytest.raises(core.Problem, match="can't read"):
+            patches.run(None, b"old", patch, tmp_path / "out2")
+
+
+def test_7z_like_batocera_41(tmp_path, monkeypatch):
+    """Its 7z can't load the rest of itself. Its 7zr works, for .7z only, and doesn't know -p."""
+    tools = {"7z": "echo \"Can't load './7z.dll' (./7z.so: cannot open shared object file)\"; exit 2", "7zr": 'echo "$@"'}
+    for name, does in tools.items():
+        put(tmp_path / name, f"#!/bin/sh\n{does}\n").chmod(0o755)
+    monkeypatch.setattr(core.shutil, "which", lambda name, **_: str(tmp_path / name) if (tmp_path / name).exists() else None)
+    assert core.seven("l", "-p", "--", "a b.7z").stdout == b"l -- a b.7z\n"
+    for archive in ("a.rar", "a.zip"):
+        with pytest.raises(FileNotFoundError):
+            core.seven("x", "-p", "--", archive, "inside.7z")
+    put(tmp_path / "7zr", "#!/bin/sh\necho 'ERROR: Unsupported Method : a'; exit 2\n")      # a good archive isn't called damaged
+    with pytest.raises(FileNotFoundError):
+        core.seven("t", "-p", "a.7z")
+    (tmp_path / "7zr").unlink()
+    with pytest.raises(FileNotFoundError):
+        core.seven("l", "-p", "--", "a.7z")
+
+
+def patches_vint(n):
+    return bytes([n >> 7 | 128, n & 127]) if n > 127 else bytes([n])
 
 
 @pytest.mark.skipif(not shutil.which("chdman"), reason="needs chdman")
@@ -196,3 +247,12 @@ def test_doctor(monkeypatch, tmp_path):
     assert 'psx["ok.chd"].emulator' not in core.conf_all() and not any(o["bad"] for o in said("psx", whole).values())
     put(doctor.LOGS[1], f"command: ['retroarch', '-L', 'x.so', '{whole}']\n"), put(doctor.LOGS[0], "ok\n2026-12-29 10:00:00,1 ERROR Failed to load content\nbye\n")
     assert doctor.last_played() == ("psx", whole) and "Failed to load content" in said("psx", whole)["What the emulator said last time"]["line"]
+
+
+def test_only_real_games_to_choose_from(monkeypatch):
+    for n in ("Monkey/0.FON", "Monkey/0.MAP", "Monkey/voice.wav", "Monkey/monkey.scummvm", "Loom/DISK01.LEC", "kq6/kq6.scummvm", "kq6/ACTORS/1.BIN", "kq6/ACTORS/2.iso", "Loom/music.BIN", "Loom/loom.iso", "gamelist.xml.bak-20261207", "_info.txt (link)", "Game.sh.keys"):
+        put(core.ROMS / "scummvm" / n)
+    put(core.ROMS / "psx/Packed.rar"), put(core.ROMS / "snes/_info.txt (link)"), put(core.ROMS / "nes/gamelist.xml.bak-20261207"), put(core.ROMS / "gba/music.mp3")
+    assert [g.name for g in doctor.games("scummvm")] == ["kq6.scummvm", "loom.iso", "monkey.scummvm"]
+    assert [s for s, _ in doctor.systems()] == ["psx", "scummvm"]
+    assert [g.name for g in doctor.games("psx")] == ["Packed.rar"]    # a wrong kind of file is what it's there to explain

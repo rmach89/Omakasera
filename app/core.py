@@ -35,9 +35,24 @@ class Problem(Exception):
 def seven(*args, timeout=None):
     """Run 7z by its full path: Batocera 44's looks for the rest of itself next to the name it was called by. Raises OSError when
     7z itself doesn't work, so that a good archive isn't called damaged."""
-    done = subprocess.run([shutil.which("7z") or "/usr/bin/7z", *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout)
-    if done.returncode > 1 and re.search(rb"can't load|7z\.(so|dll)", done.stdout + done.stderr, re.I):
-        log(f"7z doesn't work: {(done.stdout + done.stderr)[-300:]!r}")
+    said = []
+
+    def run(tool, args, wrong):
+        try:
+            done = subprocess.run([tool, *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout)
+        except FileNotFoundError:
+            return None
+        if done.returncode > 1 and re.search(wrong, done.stdout + done.stderr, re.I):
+            said.append(f"{tool} doesn't work: {(done.stdout + done.stderr)[-300:]!r}")
+            return None
+        return done
+
+    done = run(shutil.which("7z") or "/usr/bin/7z", args, rb"can't load|7z\.(so|dll)")
+    small = shutil.which("7zr")                                # Batocera 41's 7z lacks half of itself. This one only reads .7z, without passwords
+    if not done and small and next((a for a in args if str(a).lower().endswith((".7z", ".rar", ".zip", ".hdn"))), "").lower().endswith(".7z"):
+        done = run(small, [a for a in args if a != "-p"], rb"unsupported (compression )?method")
+    if not done:
+        log(" ".join(said) or "there's no 7z")
         raise FileNotFoundError("7z")
     return done
 

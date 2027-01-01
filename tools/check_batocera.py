@@ -61,6 +61,9 @@ def main(root):
     dolphin = root / "package/batocera/emulators/dolphin-emu/dolphin-emu.mk"
     if dolphin.exists() and "USE_MGBA=OFF" not in dolphin.read_text():
         print("::notice::Dolphin may now have its Game Boy Advance part, so GBA games in GameCube games could be possible.")
+    player = root / "package/batocera/core/batocera-splash/scripts/Ssplash-mpv"
+    script = player.read_text() if player.exists() else ""
+    missing += [f"{what} in the splash video script" for what in ("SPLASH_DIR=/userdata/splash", "mp4", "splash.screen.enabled", "/usr/bin/mpv") if what not in script]
     missing += menu(root)
     for what in missing:
         print(f"::error::Not found in this Batocera any more: {what}")

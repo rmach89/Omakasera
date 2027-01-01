@@ -1,5 +1,8 @@
 import os
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 import app
 import core
@@ -18,6 +21,15 @@ def wait(a):
     raise AssertionError(a.busy)
 
 
+def test_opens_without_what_batocera_leaves_out():
+    """Batocera 41's Python has no lzma, nor do newer ones that don't run on a PC. None has the others."""
+    parts = sorted(p.stem for p in Path(app.__file__).parent.glob("*.py"))
+    lacks = ["lzma", "bz2", "curses", "sqlite3", "tkinter", "_codecs_jp", "compression.zstd"]
+    run = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(Path(app.__file__).parent)!r}); sys.modules.update(dict.fromkeys({lacks})); import {', '.join(parts)}"],
+                         capture_output=True, text=True, timeout=60)
+    assert not run.returncode, run.stderr
+
+
 def test_by_controller():
     put(core.ROMS / "psx/Q (Disc 1).chd"), put(core.ROMS / "psx/Q (Disc 2).chd")
     pygame.init()
@@ -27,7 +39,7 @@ def test_by_controller():
         assert a.cards()[0][3] == ("1 TO FIX", True)
         a.act("ok"), a.draw(), a.act("ok"), wait(a)
         assert (core.ROMS / "psx/Q.m3u").exists() and a.toast == "1 game is ready"
-        a.act("back"), [a.act("down") for _ in range(7)], a.act("ok"), a.draw()
+        a.act("back"), [a.act("down") for _ in range(8)], a.act("ok"), a.draw()
         a.act("ok"), a.draw(), a.act("ok"), wait(a)
         assert not (core.ROMS / "psx/Q.m3u").exists()
         a.act("back"), a.act("back")

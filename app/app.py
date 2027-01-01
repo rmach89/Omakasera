@@ -9,10 +9,14 @@ import re
 import sys
 import threading
 import time
+import traceback
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+# while a splash video plays over the window, the controller still has to reach it, and it has to be there again after
+os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
+os.environ.setdefault("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0")
 
 import pygame  # noqa: E402
 
@@ -36,6 +40,7 @@ import winparts  # noqa: E402
 import images  # noqa: E402
 import tools  # noqa: E402
 import slot2  # noqa: E402
+import splash  # noqa: E402
 import starters  # noqa: E402
 import textures  # noqa: E402
 import update  # noqa: E402
@@ -67,6 +72,8 @@ PICTURES = {
              "gwwkwwwwwwwwnwwg", "gwwwwwwwwwwwwwwg", "gwwwwggggggwwwwg", "gwwwg......gwwwg", ".ggg........ggg.", "................", "................", "................"),
     "hacks": ("................", ".dddddddddddd...", ".dnnnnnnnnnnd...", ".dnwwwwwwwwnd...", ".dnwkkkkkkwnd...", ".dnwwwwwwwwnd...", ".dnwkkkkwwwnd...", ".dnwwwwwwwwnyy..",
               ".dnnnnnnnnnyyyy.", ".dddddddddyygyyy", "..d.d.d.d.yyyyyy", "...........yyyy.", "..........yy.yy.", "................", "................", "................"),
+    "splash": ("................", "kwwkkwwkkwwkkwwk", "wwkkwwkkwwkkwwkk", "dddddddddddddddd", "dkkkkkkkkkkkkkkd", "dkkkkkkkkkkkkkkd", "dkkkkpkkkkkkkkkd", "dkkkkpppkkkkkkkd",
+               "dkkkkpppppkkkkkd", "dkkkkpppppkkkkkd", "dkkkkpppkkkkkkkd", "dkkkkpkkkkkkkkkd", "dkkkkkkkkkkkkkkd", "dkkkkkkkkkkkkkkd", "dddddddddddddddd", "................"),
     "undo": ("................", ".....y..........", "....yy..........", "...yyyyyyyy.....", "..yyyyyyyyyyy...", "...yyyyyyyyyyy..", "....yy....yyyy..", ".....y.....yyy..",
              "............yyy.", "............yyy.", "...........yyyy.", "..........yyyy..", "...yyyyyyyyyyy..", "...yyyyyyyyyy...", "................", "................"),
     "help": ("................", ".....pppppp.....", "....pppppppp....", "...ppp....ppp...", "...ppp....ppp...", "..........ppp...", ".........ppp....", "........ppp.....",
@@ -76,6 +83,20 @@ PICTURES = {
 
 def mix(a, b, t):
     return tuple(int(x + (y - x) * t) for x, y in zip(a, b))
+
+
+def swapped_buttons():
+    """EmulationStation's "switch A/B buttons": normally the bottom button chooses and the right one goes back, like in the menu."""
+    try:
+        text = (core.CONFIGS / "emulationstation/es_settings.cfg").read_text(errors="replace")
+    except OSError:
+        return False
+    return any('name="InvertButtons"' in tag and 'value="true"' in tag for tag in re.findall(r"<bool\b[^>]*>", text))
+
+
+def plain(text):
+    """A file name from an old Windows disk can have bytes that aren't letters in UTF-8, and those can't be drawn."""
+    return text if text.isascii() else text.encode("utf-8", "replace").decode("utf-8")
 
 
 def shade(c, k):
@@ -96,10 +117,12 @@ class App:
         self.ports, self.packages, self.cias, self.slots = [], [], [], []
         self.sony, self.xbox, self.big, self.loose, self.firmware, self.wingames = [], [], [], [], [], []
         self.hacks, self.saves, self.moves, self.readers, self.drives, self.gbx, self.direct = [], [], [], [], [], None, []
+        self.splash, self.player, self.ended = None, None, None                  # the splash videos that are in, and the one that's being shown
         self.stop, self.can_stop = threading.Event(), False
         self.games = {}
         self.lists, self.copies, self.country = {}, [], None    # the menu's lists, games in several versions, and whose to keep
         self.running, self.dirty = True, True
+        self.ok, self.back = ("e", "s") if swapped_buttons() else ("s", "e")
         self.version = f"v{update.version()}"
         self.newer, self.again = None, False                   # a newer release; whether to open again after closing
         threading.Thread(target=lambda: setattr(self, "newer", update.newer_version()), daemon=True).start()
@@ -178,6 +201,7 @@ class App:
     def load(self):
         core.make_folders()
         carts.tidy()                                           # what a power cut left behind
+        splash.tidy()
         self.found = discs.scan()
         self.ports = starters.scan()
         self.games = textures.libraries()
@@ -196,7 +220,7 @@ class App:
         self.sony, self.firmware = sony.scan(), firmware.scan()
         self.loose, self.wingames = images.xbox_folders(), winparts.games()
         self.xbox, self.big = images.xbox(), images.scan()
-        self.past = core.history()
+        self.past, self.splash = core.history(), splash.scan() if splash.available() else None
         self.find_copies()
         self.pads, self.can_pair = pads.scan(), pads.can_pair()
 
@@ -229,7 +253,9 @@ class App:
         error, done = self.result
         self.result, self.busy, self.can_stop = None, None, False
         self.fresh()
-        if error:
+        if error and error.startswith("Stopped."):             # the player's own choice, so nothing went wrong
+            self.tell("Stopped", error.removeprefix("Stopped.").strip() or "You stopped it.")
+        elif error:
             self.tell("That didn't work", error)
         elif done:
             done()
@@ -269,7 +295,7 @@ class App:
 
     def offer_update(self):
         """When a newer release was found, ask as soon as nothing else is on screen."""
-        if not self.newer or self.busy or self.dialog or self.pages or self.writer:
+        if not self.newer or self.busy or self.player or self.dialog or self.pages or self.writer:
             return
         new, self.newer = self.newer, None
 
@@ -308,6 +334,8 @@ class App:
              (f"{hacks} TO DO", True) if hacks else ("ADD SOME", False), self.open_hacks),
             ("pads", "Controllers", "Original controllers on raphnet adapters, Steam Controllers, and the Switch 2 GameCube one.",
              (f"{todo} TO SET UP", True) if todo else (f"{len(self.pads)} READY", False) if self.pads else ("PLUG ONE IN", False), self.open_pads),
+            *([("splash", "Splash videos", "The video that plays when Batocera starts. Watch them here and pick yours.",
+                (f"{len(self.splash)} IN", False) if self.splash else ("PICK ONE", False), self.open_splash)] if self.splash is not None else []),
             ("undo", "Undo", "Puts your last change back the way it was.", (f"{len(self.past)} SAVED", False) if self.past else ("NOTHING YET", False), self.open_undo),
             ("help", "Help", "How everything works, and a way to reach the developer.", ("HOW TO", False), self.open_help),
         ]
@@ -712,8 +740,9 @@ class App:
                 "The game goes to its system's folder in roms.")})
         return items
 
-    def slowly(self, fn, done, busy):
-        """A job that takes a while and that Back can stop. fn gets a way to say how far it is, and the stop sign."""
+    def slowly(self, fn, done, busy, look=None):
+        """A job that takes a while and that Back can stop. fn gets a way to say how far it is, and the stop sign.
+        look: what to look at again after it, instead of everything."""
         def say(text):
             if not self.stop.is_set():
                 self.busy, self.dirty = text, True
@@ -722,9 +751,12 @@ class App:
             try:
                 fn(say, self.stop)
             finally:
-                say("Looking...")
-                self.found = discs.scan()
-                self.rescan()
+                if look:                                       # no return in here: that would swallow what went wrong
+                    look()
+                else:
+                    say("Looking...")
+                    self.found = discs.scan()
+                    self.rescan()
         self.stop.clear()
         self.job(work, done, busy)
         self.can_stop = True
@@ -1201,6 +1233,95 @@ class App:
         elif e.unicode and e.unicode.isprintable():
             self.type_key(e.unicode)
 
+    # ------------------------------------------------------------- splash videos
+    def open_splash(self):
+        self.show("Splash videos", "Batocera plays one when it starts. With several, it picks one at random", self.splash_items)
+
+    def look_splash(self):
+        self.splash, self.past = splash.scan(), core.history()
+
+    def splash_items(self):
+        items, why = [], splash.trouble()
+        if why:
+            items.append({"label": "Batocera won't play them", "line": why, "warn": True, "act": lambda: self.tell("Batocera won't play them", why + ".")})
+        items.append({"label": "Get a splash video", "line": "Watch it first, then decide", "go2": True, "act": self.open_videos})
+        for v in self.splash or []:
+            name, by = splash.title(v["name"])
+            items.append({"label": name, "line": (f"By {by}, " if by else "") + core.size_text(v["size"]), "tick": True, "act": lambda v=v, name=name: self.pick_mine(v, name)})
+        if not self.splash:
+            items.append({"label": "None of your own yet", "line": "Batocera plays the one that comes with it", "tick": None})
+        return items
+
+    def pick_mine(self, v, name):
+        self.ask(name, "Batocera can play this one when it starts.", ("Watch", lambda: self.watch(v["path"], lambda: self.pick_mine(v, name))),
+                 ("Take it out", lambda: self.slowly(lambda say, stop: self.say(splash.remove(v)), None, "One moment...", self.look_splash)), ("Cancel", None))
+
+    def open_videos(self):
+        got = {}
+
+        def items():
+            mine = {v["name"] for v in self.splash or []}
+            out = []
+            for o in got["offers"]:
+                name, by = splash.title(o["name"])
+                out.append({"label": name, "line": (f"By {by}, " if by else "") + core.size_text(o["size"]), "tick": o["name"] in mine,
+                            "act": lambda o=o, name=name: self.pick_video(o, name)})
+            return out or [{"label": "None right now", "line": "Look again later", "tick": None}]
+        self.job(lambda: got.update(offers=splash.offers()), lambda: self.show("Get a splash video", f"{len(got['offers'])} to choose from", items), "Getting the list...")
+
+    def pick_video(self, o, name, seen=None):
+        """seen: what was shown, once it was watched."""
+        mine = next((v for v in self.splash or [] if v["name"] == o["name"]), None)
+        if mine:
+            self.pick_mine(mine, name)
+            return
+        got, text = {}, f"{core.size_text(o['size'])} to download. Watch plays it straight from the internet."
+        if seen:
+            long = seen.path and splash.seconds(seen.path)             # not known when it was closed halfway
+            text = (f"It's {long} seconds long. " if long else "") + "Batocera's menu opens when the video ends, or after 90 seconds."
+        text += "|You have others in, so Batocera picks one of them each time." if self.splash else ""
+
+        def watch():
+            def after():
+                self.pick_video(o, name, got["showing"])
+            self.slowly(lambda say, stop: got.update(showing=splash.show(o, say, stop)), lambda: setattr(self, "player", (got["showing"], after)),
+                        "Getting the video...", self.look_splash)
+        self.ask(f"Use {name}?" if seen else name, text, *[("Use it", lambda: self.slowly(lambda say, stop: self.say(splash.add(o, say, stop)), None, "Getting the video...", self.look_splash)),
+                                                          ("Watch again" if seen else "Watch", watch)][::1 if seen else -1], ("Cancel", None))
+
+    def watch(self, path, after):
+        """Show a video that's here on the whole screen. after: what to ask when it's done."""
+        showing = splash.Showing()
+        try:
+            showing.path, showing.player = path, splash.play(path)
+        except core.Problem as e:
+            self.tell("That didn't work", str(e))
+        else:
+            self.player = (showing, after)
+
+    def watched(self):
+        """Called all the time while a video plays."""
+        showing, after = self.player
+        if showing.player.poll() is None:
+            self.ended = None
+            return
+        self.ended = self.ended or time.time()
+        if not (showing.path or showing.trouble or showing.closed.is_set() or showing.player.returncode) and time.time() - self.ended < 1:
+            return                                             # the last bit is still coming in
+        ours, code = showing.closed.is_set() or showing.player.returncode == splash.CLOSED, showing.player.returncode
+        showing.closed.set()
+        self.player, self.ended, self.dirty = None, None, True
+        if code and not ours:                                  # closed by us, it ends with a number too
+            core.log(f"mpv ended with {code}: {splash.said()}")
+            self.tell("That didn't work", "Batocera's video player closed with an error. Send a report from Help, and the reason goes along.")
+        elif showing.trouble and not ours:
+            self.tell("That didn't work", showing.trouble)
+        elif not ours and showing.cut_short():
+            core.log(f"mpv ended after {time.time() - showing.began:.0f} seconds, {'with' if showing.path else 'without'} the whole video: {splash.said()}")
+            self.tell("It stopped too early", "The video ended before its end. Try again, or press Use it, which downloads all of it first.")
+        else:
+            after()
+
     # ------------------------------------------------------------- undo
     def open_undo(self):
         self.show("Undo", "Goes back one change at a time, newest first", self.undo_items)
@@ -1223,8 +1344,20 @@ class App:
         self.do(work, "Putting it back...", True)
 
     # ------------------------------------------------------------- input
+    def safely(self, fn, *args):
+        """Something nobody thought of shouldn't close the app: say so, and write down what it was."""
+        try:
+            return fn(*args)
+        except Exception:
+            core.log(f"gui: {traceback.format_exc()}")
+            self.tell("That didn't work", f"Something unexpected went wrong. Details are in {core.LOG}.")
+
     def act(self, a):
         self.dirty = True
+        if self.player:
+            if a in ("ok", "back"):
+                self.player[0].close()
+            return
         if self.busy and self.can_stop and a == "back" and not self.stop.is_set():
             self.stop.set()
             self.busy = "Stopping..."
@@ -1289,7 +1422,7 @@ class App:
         return pygame.Rect(round(x * s), round(y * s), round(w * s), round(h * s))
 
     def width(self, text, size, kind=""):
-        return self.font(size, kind).size(text)[0] / self.s
+        return self.font(size, kind).size(plain(text))[0] / self.s
 
     def fit(self, text, size, w, kind=""):
         if self.width(text, size, kind) <= w:
@@ -1300,6 +1433,7 @@ class App:
         return text.rstrip() + dots
 
     def text(self, text, x, y, size=16, color=INK, kind="", w=None, align="left", shadow=EDGE):
+        text = plain(text)
         if kind == "label" and any(ord(c) > 0x24F for c in text):    # the pixel letters are Latin only
             kind, size = "", size * .66
         key = (text, size, color, kind, w, shadow)
@@ -1487,11 +1621,11 @@ class App:
         self.marquee()
         if self.busy:
             if self.can_stop and not self.stop.is_set():
-                self.hints([("s", "Esc", "STOP", "back")])
+                self.hints([(self.back, "Esc", "STOP", "back")])
         elif self.dialog or self.pages or self.writer:
-            self.hints([("e", "Enter", "PRESS" if self.writer else "SELECT", "ok"), ("s", "Esc", "BACK", "back")])
+            self.hints([(self.ok, "Enter", "PRESS" if self.writer else "SELECT", "ok"), (self.back, "Esc", "BACK", "back")])
         else:
-            self.hints([("e", "Enter", "SELECT", "ok"), ("s", "Esc", "QUIT", "back")])
+            self.hints([(self.ok, "Enter", "SELECT", "ok"), (self.back, "Esc", "QUIT", "back")])
             self.text(self.version, self.W - 78 - self.width("MOVE", 10, "pixel") - 24, self.H - 31, 10, CREAM, "pixel", align="right")
         pygame.display.flip()
 
@@ -1647,10 +1781,11 @@ class App:
 
 
 class Pads:
-    """Gamepads the way they're set up in Batocera, else through SDL's own list. By position rather than letter."""
-    BUTTONS = {0: "back", 1: "ok", 9: "l1", 10: "r1", 11: "up", 12: "down", 13: "left", 14: "right"}
-    PLAIN = {0: "back", 1: "ok", 4: "l1", 5: "r1"}
-    NAMES = {"b": "back", "a": "ok", "pageup": "l1", "pagedown": "r1", "up": "up", "down": "down", "left": "left", "right": "right"}
+    """Gamepads the way they're set up in Batocera, else through SDL's own list. By position rather than letter: the
+    bottom button chooses and the right one goes back, as in Batocera's menu, unless they're switched there."""
+    BUTTONS = {0: "ok", 1: "back", 9: "l1", 10: "r1", 11: "up", 12: "down", 13: "left", 14: "right"}
+    PLAIN = {0: "ok", 1: "back", 4: "l1", 5: "r1"}
+    NAMES = {"b": "ok", "a": "back", "pageup": "l1", "pagedown": "r1", "up": "up", "down": "down", "left": "left", "right": "right"}
     FILES = ("/tmp/es_input_players.cfg", str(core.CONFIGS / "emulationstation/es_input.cfg"), "/usr/share/emulationstation/es_input.cfg")
 
     def __init__(self):
@@ -1659,6 +1794,7 @@ class Pads:
         controller.init()
         pygame.joystick.init()
         self.held, self.next = None, 0
+        self.swap = {"ok": "back", "back": "ok"} if swapped_buttons() else {}
 
     @classmethod
     def batocera_map(cls, guid):
@@ -1718,6 +1854,7 @@ class Pads:
         return None
 
     def press(self, action):
+        action = self.swap.get(action, action)
         self.held = action if action in ("up", "down") else None
         self.next = time.time() + .4
         return action
@@ -1752,35 +1889,40 @@ def main():
             if e.type == pygame.QUIT:
                 app.running = False
             elif e.type == pygame.KEYDOWN and app.writer and not app.busy and e.key not in (pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT):
-                app.typed(e)
+                app.safely(app.typed, e)
             elif e.type == pygame.KEYDOWN and e.key in KEYS:
-                app.act(KEYS[e.key])
+                app.safely(app.act, KEYS[e.key])
             elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
-                app.click(e.pos)
+                app.safely(app.click, e.pos)
             elif e.type == pygame.MOUSEWHEEL and app.pages:
                 app.act("up" if e.y > 0 else "down")
             elif e.type in (pygame.WINDOWEXPOSED, pygame.WINDOWFOCUSGAINED):
                 app.dirty = True
             elif pads and (a := pads.handle(e)):
-                app.act(a)
+                app.safely(app.act, a)
         if pads and (a := pads.repeat()):
-            app.act(a)
+            app.safely(app.act, a)
         if app.result:
-            app.finish_job()
+            app.safely(app.finish_job)
+        if app.player:
+            app.safely(app.watched)
         app.offer_update()
         if app.toast and time.time() > app.toast_until:
             app.toast, app.dirty = None, True
         app.tick_no += 1
-        if app.dirty or not app.tick_no % 2:                   # the lights and the grid keep moving
+        if not app.player and (app.dirty or not app.tick_no % 2):                   # the lights and the grid keep moving
             app.dirty = False
             app.draw()
         clock.tick(30)
+    if app.player:
+        app.player[0].close()
     if app.worker and app.worker.is_alive():                   # closed from outside: let a change finish first
         if app.can_stop:
             app.stop.set()
         app.busy, app.dialog = "Finishing...", None
         app.draw()
         app.worker.join()
+    splash.tidy()
     pygame.quit()
     if app.again:
         os.execv(sys.executable, [sys.executable, os.path.abspath(__file__)])
