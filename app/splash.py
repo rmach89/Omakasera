@@ -3,6 +3,7 @@
 which ones there are to get, plays one before the player decides, and puts it there. None come with the app: the list and the videos
 come from the same relay as the reports, which reads them from github.com/rmach89/batosplash."""
 import contextlib
+import functools
 import hashlib
 import json
 import os
@@ -26,6 +27,7 @@ SCRIPT = Path(os.environ.get("OMK_SPLASH_SCRIPT", "/etc/init.d/S28splash"))
 BOOT = Path(os.environ.get("OMK_BOOT_CONF", "/boot/batocera-boot.conf"))
 SAID = core.DATA / "mpv.log"                                   # what the player had to say, for when it doesn't work
 CLOSED = 10                                                    # how the player ends when a key closed it, so that an end too early stands out
+SPARE, PAUSE = 1 << 30, 3                                       # what stays free on the drive, and the seconds before trying again
 BIGGEST = 200_000_000
 SHORT = {"DBZ", "EDM", "GPU", "UFO", "DC", "TV"}               # words that stay in capitals
 LOST = "The connection was lost before the whole video was in. Try again."
@@ -73,7 +75,7 @@ def scan():
         found = [p for p in FOLDER.iterdir() if p.suffix.lower() == ".mp4" and p.is_file() and not p.is_symlink()]
     except OSError:
         return []
-    return [{"name": p.name, "path": p, "size": p.stat().st_size} for p in sorted(found, key=lambda p: order(p.name))]
+    return [{"name": p.name, "path": p, "size": p.stat().st_size, "when": p.stat().st_mtime_ns} for p in sorted(found, key=lambda p: order(p.name))]
 
 
 def ask(what):
@@ -82,18 +84,35 @@ def ask(what):
 
 
 def offers():
-    """What there is to get: [{"name", "size", "sha"}]. The same video under two names is listed once."""
+    """What there is to get: [{"name", "size", "sha", "names"}]. The same video under two names is listed once, with both in names."""
     try:
         with ask("list") as reply:
             listed = json.loads(reply.read(2_000_000))["items"]
         found = {}
         for v in sorted(listed, key=lambda v: len(v["path"]), reverse=True):
             if re.fullmatch(r"[^/\\.\0][^/\\\0]*\.mp4", v["path"], re.I) and 0 < int(v["size"]) <= BIGGEST and re.fullmatch(r"[0-9a-f]{40}", v["sha"]):
-                found.setdefault(v["sha"], {"name": v["path"], "size": int(v["size"]), "sha": v["sha"]})
+                found.setdefault(v["sha"], {"name": v["path"], "size": int(v["size"]), "sha": v["sha"], "names": []})["names"].append(v["path"])
     except (OSError, ValueError, KeyError, TypeError) as e:
         core.log(f"splash: {e!r}")
         raise core.Problem(OFFLINE) from None
     return sorted(found.values(), key=lambda v: order(v["name"]))
+
+
+@functools.lru_cache(maxsize=1000)
+def checksum(path, size, when):
+    """The way GitHub names a file by what's in it. when: so that a changed file is read again."""
+    sum_ = hashlib.sha1(b"blob %d\0" % size, usedforsecurity=False)
+    with contextlib.suppress(OSError), path.open("rb") as f:
+        while piece := f.read(1 << 20):
+            sum_.update(piece)
+    return sum_.hexdigest()
+
+
+def here(offer, have):
+    """The one in have, from scan(), that is this video, also under another name. Only files of just its size are read."""
+    same = [v for v in have if v["size"] == offer["size"]]
+    return next((v for v in have if v["name"] == offer["name"]), None) or next((v for v in same if v["name"] in offer["names"]), None) \
+        or next((v for v in same if checksum(v["path"], v["size"], v["when"]) == offer["sha"]), None)
 
 
 def tidy():
@@ -130,6 +149,10 @@ class Showing:
         return not self.path or bool(long) and time.time() - self.began < long - 2
 
 
+class Bad(core.Problem):
+    """Something is wrong with this one video. Others can still be fine."""
+
+
 def receive(offer, say, stop, piece_in=None):
     """Download one. Returns its place. Only the last one is kept, until the app closes, so choosing it afterwards doesn't download it again.
     piece_in: gets every piece as it comes in."""
@@ -153,6 +176,8 @@ def receive(offer, say, stop, piece_in=None):
                     piece_in(piece)
     except urllib.error.URLError as e:
         core.log(f"splash: {offer['name']}: {e!r}")
+        if getattr(e, "code", 0) == 404:
+            raise Bad("That video isn't there any more. Open the list again.") from None
         raise core.Problem(OFFLINE) from None
     except (ConnectionError, TimeoutError, core.http.client.HTTPException) as e:
         core.log(f"splash: {offer['name']} at {got}: {e!r}")
@@ -160,7 +185,7 @@ def receive(offer, say, stop, piece_in=None):
     if got < offer["size"]:
         raise core.Problem(LOST)
     if sum_.hexdigest() != offer["sha"]:
-        raise core.Problem("The download is damaged, so it wasn't used. Try again.")
+        raise Bad("The download is damaged, so it wasn't used. Try again.")
     part.replace(target)
     return target
 
@@ -229,6 +254,48 @@ def add(offer, say, stop):
         shutil.move(video, target)
     name = title(offer["name"])[0]
     return f"{name} is in. Batocera picks one of your {len(scan())} at random" if len(scan()) > 1 else f"{name} plays when Batocera starts"
+
+
+def add_all(offers, say, stop):
+    """All of these, as one change. Stopping, or losing the connection, keeps the ones that are in, and the next time only gets the rest.
+    Returns (how many are in, the ones that were no good, why it ended early or None)."""
+    if FOLDER.is_symlink():
+        raise core.Problem(trouble() + ".")
+    need, done, bad, why = sum(o["size"] for o in offers), 0, [], None
+    free = shutil.disk_usage(core.near(FOLDER)).free
+    if free < need + SPARE:
+        raise core.Problem(f"They take {core.size_text(need)}, and {core.size_text(free)} is free. Batocera needs some of that too, so choose the ones you like instead.")
+    with core.change("Splash videos: Download all") as c:
+        for i, offer in enumerate(offers, 1):
+            target = FOLDER / offer["name"]
+            if target.exists():
+                continue
+            tell, before = lambda text, i=i: say(f"Video {i} of {len(offers)}... {text.split()[-1]}"), len(c.steps)
+            try:
+                for left in (2, 1, 0):
+                    try:
+                        video = get(offer, tell, stop)
+                        break
+                    except Bad:
+                        raise
+                    except core.Problem:                       # a short hiccup shouldn't end a long download
+                        if not left or stop.wait(PAUSE):
+                            raise
+                c.tree(target)
+                FOLDER.mkdir(parents=True, exist_ok=True)
+                shutil.move(video, target)
+                done += 1
+            except Bad:
+                bad.append(title(offer["name"])[0])
+            except (core.Problem, OSError) as e:               # not out of here, or the change takes back the ones that are in
+                if len(c.steps) > before:
+                    core.undo_steps(c, 1)
+                if isinstance(e, OSError):
+                    core.log(f"splash: {offer['name']}: {e!r}")
+                why = "Stopped." if stop.is_set() else str(e) if isinstance(e, core.Problem) else f"The drive refused that: {e.strerror or e}."
+                break
+    tidy()
+    return done, bad, why
 
 
 def remove(video):

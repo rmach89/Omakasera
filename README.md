@@ -404,15 +404,16 @@ Nobody has tried these on real hardware yet. Some raphnet adapters' buttons are 
 |---|---|
 | Find a video, look at it on a PC, and copy it to the `splash` folder | Choose **Splash videos**, watch one, press **Use it** |
 
-The video Batocera plays when it starts. There are 140 to choose from, many of them made by Snakervill, and the list shows who made each one when that's known. **Watch** plays it on the whole screen, straight from the internet. On slow internet it can pause now and then. What came in is deleted again when you close the app, unless you press **Use it**. None come with the app.
+The video Batocera plays when it starts. There are about 150 to choose from, many of them made by Snakervill, and the list shows who made each one when that's known. **Watch** plays it on the whole screen, straight from the internet. On slow internet it can pause now and then. What came in is deleted again when you close the app, unless you press **Use it**. None come with the app.
 
-- They go to `/userdata/splash`. Videos you copied there yourself show up too.
+- They go to `/userdata/splash`. Videos you copied there yourself show up too. The first screen only lists the ones you have. **Get more splash videos** lists all of them, with the ones you don't have first.
+- **Download all** gets every video you don't have yet, over 2 GB when you have none. It shows how much before it starts. Back stops it and keeps the ones that are in, and choosing it again goes on with the rest. One Undo takes out what it added.
 - With several in there, Batocera picks a random one each time. To always see the same one, take the others out.
 - Batocera's menu opens when the video ends, or after 90 seconds, so a long one makes starting slower. Omakasera says how long each one is after you watched it.
 - Batocera doesn't look through links here, so the videos have to be on the main drive.
 - Some small boards only show a picture at the start. The choice isn't there on those.
 
-Tried on a real PC with Batocera 44: watching straight from the internet, closing, adding, taking out, Undo, and a video with sound at the start. Not tried: Batocera 42 and 43, other kinds of computers, and a slow or lost connection.
+Tried on a real PC with Batocera 44: watching straight from the internet, closing, adding, taking out, Undo, and a video with sound at the start. Not tried: **Download all**, Batocera 42 and 43, other kinds of computers, and a slow or lost connection.
 
 ![Splash videos](images/splash.png)
 

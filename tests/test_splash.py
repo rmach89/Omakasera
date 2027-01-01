@@ -84,6 +84,88 @@ def test_list_add_and_undo(relay):
     assert {k: v for k, v in after.items() if "logs/" not in k} == {k: v for k, v in before.items() if "logs/" not in k}
 
 
+def test_the_ones_you_have(relay, monkeypatch):
+    """The first screen says it only lists yours. In the whole list, new ones come first, and yours have a tick under any name."""
+    files, _ = relay
+    put(splash.FOLDER / NAMES[0], "another cut of it")         # by its name
+    put(splash.FOLDER / "splash.mp4", bytes(len(files["splash.mp4"])))      # the other name it has on GitHub, from before the file was packed anew
+    put(splash.FOLDER / "my own.mp4", files[NAMES[1]])         # by what's in it
+    put(splash.FOLDER / "else.mp4", bytes(len(files[NAMES[2]])))            # only as big
+    read = []
+    monkeypatch.setattr(splash, "checksum", lambda path, *a, real=splash.checksum: read.append(path.name) or real(path, *a))
+    pygame.init()
+    a = app.App(pygame.display.set_mode((640, 480)))
+    wait(a)
+    a.open_splash()
+    assert "only the 4 you have" in a.pages[-1]["items"][0]["line"] and len(a.pages[-1]["items"]) == 5
+    a.act("ok"), wait(a)
+    page = a.pages[-1]
+    assert page["note"] == "5 to choose from. The 2 you don't have come first"
+    assert [(i["label"], i["tick"]) for i in page["items"][1:]] == [("Panthère Noir #1", False), ("Vintage 9", False), ("Arcade Punk Wars", True), ("Batocera 30-31's own", True), ("Vintage 10", True)]
+    assert page["items"][0]["label"] == "Download all 2 you don't have"
+    page["items"][4]["act"]()
+    assert [o[0] for o in a.dialog["options"]] == ["Watch", "Take it out", "Cancel"]       # not a second one
+    assert set(read) <= {"my own.mp4", "else.mp4"}
+    a.dialog = None
+    for n in NAMES:
+        put(splash.FOLDER / n, files[n])
+    a.look_splash(), a.pages.pop(), a.open_videos(), wait(a)
+    assert a.pages[-1]["note"] == "5 to choose from. You have them all"
+
+
+def test_download_all(relay, monkeypatch):
+    files, seen = relay
+    monkeypatch.setattr(splash, "PAUSE", 0)
+    monkeypatch.setattr(splash, "SPARE", 0)                    # the drive these tests run on may be nearly full
+    put(splash.FOLDER / NAMES[0], files[NAMES[0]])
+    pygame.init()
+    a = app.App(pygame.display.set_mode((640, 480)))
+    wait(a), a.open_splash(), a.act("ok"), wait(a)
+    a.act("ok")
+    assert "4 videos" in a.dialog["text"] and core.size_text(sum(len(files[n]) for n in NAMES[1:])) in a.dialog["text"]
+    a.dialog, before, offers = None, tree(splash.FOLDER), splash.offers()
+    new = [o for o in offers if not splash.here(o, splash.scan())]
+    have = lambda: {v["name"] for v in splash.scan()}
+
+    class Stop(threading.Event):                               # Back, while the third one comes in
+        def is_set(self):
+            return len([s for s in seen if "file/" in s]) > 2
+    assert splash.add_all(new, say, Stop()) == (2, [], "Stopped.") and have() == {NAMES[0], new[0]["name"], new[1]["name"]}
+    lost, real = [], splash.receive
+
+    def shaky(offer, *args):
+        lost.append(offer["name"])
+        if len(lost) in (1, 2):
+            raise core.Problem(splash.LOST)
+        return real(offer, *args)
+    monkeypatch.setattr(splash, "receive", shaky)
+    files[new[3]["name"]] = bytes(len(files[new[3]["name"]]))                               # damaged on the way
+    said = []
+    assert splash.add_all(new, said.append, threading.Event()) == (1, [splash.title(new[3]["name"])[0]], None)
+    assert lost == [new[2]["name"]] * 3 + [new[3]["name"]] and "Video 3 of 4... 100%" in said      # the ones that were in aren't fetched again
+    assert len(core.history()) == 2
+    core.undo(core.history()[0]["file"])
+    assert have() == {NAMES[0], new[0]["name"], new[1]["name"]}
+    lost.clear()
+    monkeypatch.setattr(splash, "receive", lambda offer, *args: (_ for _ in ()).throw(core.Problem(splash.OFFLINE)))
+    assert splash.add_all(new, say, threading.Event()) == (0, [], splash.OFFLINE) and len(core.history()) == 1
+
+    def full(offer, *args):                                    # the drive is full while it's put in its place
+        monkeypatch.setattr(splash.shutil, "move", lambda src, dst: (put(dst, "half"), (_ for _ in ()).throw(OSError(28, "No space left on device"))))
+        return real(offer, *args)
+    with monkeypatch.context() as m:
+        m.setattr(splash, "receive", full)
+        move = splash.shutil.move
+        done, _, why = splash.add_all(new, say, threading.Event())
+        assert done == 0 and "No space" in why and len(have()) == 3
+        splash.shutil.move = move
+    monkeypatch.setattr(splash, "SPARE", 1 << 60)
+    with pytest.raises(core.Problem, match="is free"):
+        splash.add_all(new, say, threading.Event())
+    core.undo(core.history()[0]["file"])
+    assert tree(splash.FOLDER) == before and not splash.PREVIEW.exists()
+
+
 def test_bad_downloads(relay):
     files, _ = relay
     offer = splash.offers()[0]
@@ -95,7 +177,7 @@ def test_bad_downloads(relay):
     with pytest.raises(core.Problem, match="Stopped"):
         splash.add(offer, say, stop)
     del files[offer["name"]]
-    with pytest.raises(core.Problem, match="reached"):
+    with pytest.raises(core.Problem, match="there any more"):
         splash.add(offer, say, threading.Event())
     assert not splash.scan() and not core.history()
 
@@ -146,7 +228,8 @@ wait
         if shots:
             pygame.image.save(a.screen, f"{shots}/home-{size[0]}.png")
         a.act("ok"), a.act("ok"), wait(a)
-        assert a.pages[-1]["title"] == "Get a splash video"
+        assert a.pages[-1]["title"] == "Get a splash video" and a.pages[-1]["items"][0]["label"] == "Download all 5"
+        a.act("down")
         if shots:
             pygame.image.save(a.screen, f"{shots}/videos-{size[0]}.png")
         a.act("ok"), a.draw()
@@ -167,7 +250,7 @@ wait
         if size[0] == 640:
             a.act("back")
     a.act("ok"), wait(a)
-    assert [v["name"] for v in splash.scan()] == [NAMES[0]] and a.pages[-1]["items"][0]["tick"] and "plays when" in a.toast
+    assert [v["name"] for v in splash.scan()] == [NAMES[0]] and a.pages[-1]["items"][1]["tick"] and "plays when" in a.toast
     a.act("back"), a.draw()
     a.act("down"), a.act("ok"), a.act("right"), a.act("ok"), wait(a)
     assert not splash.scan() and a.cards()[7][3][0] == "PICK ONE"

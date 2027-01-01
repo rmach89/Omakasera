@@ -1253,7 +1253,8 @@ class App:
         items, why = [], splash.trouble()
         if why:
             items.append({"label": "Batocera won't play them", "line": why, "warn": True, "act": lambda: self.tell("Batocera won't play them", why + ".")})
-        items.append({"label": "Get a splash video", "line": "Watch it first, then decide", "go2": True, "act": self.open_videos})
+        items.append({"label": "Get more splash videos" if self.splash else "Get a splash video", "go2": True, "act": self.open_videos,
+                      "line": f"Below are only the {len(self.splash)} you have. This lists all there are" if self.splash else "Watch it first, then decide"})
         for v in self.splash or []:
             name, by = splash.title(v["name"])
             items.append({"label": name, "line": (f"By {by}, " if by else "") + core.size_text(v["size"]), "tick": True, "act": lambda v=v, name=name: self.pick_mine(v, name)})
@@ -1268,19 +1269,44 @@ class App:
     def open_videos(self):
         got = {}
 
+        def ready():
+            new = sum(not had for had in got["had"])
+            got["offers"] = [o for _, o in sorted(zip(got["had"], got["offers"]), key=lambda pair: pair[0])]    # the new ones first, and they stay put while this is open
+            self.show("Get a splash video", f"{len(got['offers'])} to choose from" + ("" if new == len(got["offers"]) else f". The {new} you don't have come first" if new else ". You have them all"), items)
+
         def items():
-            mine = {v["name"] for v in self.splash or []}
-            out = []
+            out, new = [], [o for o in got["offers"] if not splash.here(o, self.splash or [])]
+            if len(new) > 1:
+                out.append({"label": f"Download all {len(new)}" + ("" if len(new) == len(got["offers"]) else " you don't have"), "line": core.size_text(sum(o["size"] for o in new)), "go": True,
+                            "act": lambda: self.ask_videos(new)})
             for o in got["offers"]:
                 name, by = splash.title(o["name"])
-                out.append({"label": name, "line": (f"By {by}, " if by else "") + core.size_text(o["size"]), "tick": o["name"] in mine,
+                out.append({"label": name, "line": (f"By {by}, " if by else "") + core.size_text(o["size"]), "tick": bool(splash.here(o, self.splash or [])),
                             "act": lambda o=o, name=name: self.pick_video(o, name)})
             return out or [{"label": "None right now", "line": "Look again later", "tick": None}]
-        self.job(lambda: got.update(offers=splash.offers()), lambda: self.show("Get a splash video", f"{len(got['offers'])} to choose from", items), "Getting the list...")
+        def look():
+            got["offers"] = splash.offers()
+            got["had"] = [bool(splash.here(o, self.splash or [])) for o in got["offers"]]
+        self.job(look, ready, "Getting the list...")
+
+    def ask_videos(self, new):
+        got = {}
+
+        def done():
+            n, bad, why = got["all"]
+            text = f"{n} {'video is' if n == 1 else 'videos are'} in."
+            if bad:
+                text += f"|{len(bad)} didn't come in right: {', '.join(bad[:6])}{' and more' if len(bad) > 6 else ''}. Try again later."
+            if why and why != "Stopped.":
+                text += f"|{why}"
+            self.tell("Stopped" if why == "Stopped." else "Not all of them" if why or bad else "All in", text + ("|Choose Download all again to go on with the rest." if why else ""))
+        self.ask("Download them all?", f"{len(new)} videos, {core.size_text(sum(o['size'] for o in new))}. Back stops it and keeps the ones that are in.|"
+                 "Batocera then picks one at random each time it starts. One Undo takes these out again.",
+                 ("Download", lambda: self.slowly(lambda say, stop: got.update(all=splash.add_all(new, say, stop)), done, "Getting the videos...", self.look_splash)), ("Cancel", None))
 
     def pick_video(self, o, name, seen=None):
         """seen: what was shown, once it was watched."""
-        mine = next((v for v in self.splash or [] if v["name"] == o["name"]), None)
+        mine = splash.here(o, self.splash or [])
         if mine:
             self.pick_mine(mine, name)
             return

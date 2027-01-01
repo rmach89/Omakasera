@@ -76,10 +76,10 @@ TOPICS = (
         "To use another GBA game, change the cartridge here first.",
         "Tip: melonDS needs bios7.bin, bios9.bin and firmware.bin in the bios folder. Your GBA save is only read.")),
     ("Choose Batocera's start video", "Splash videos", (
-        "Choose Splash videos, then Get a splash video.",
+        "Choose Splash videos, then the first line, which lists all there are.",
         "Choose one, then Watch. Either button closes it.",
         "Choose Use it. It plays the next time Batocera starts.",
-        "With several in, Batocera picks one at random. To take one out, choose it in Splash videos.",
+        "With several in, Batocera picks one at random. To take one out, choose it in Splash videos. Download all is at the top of the list.",
         "Tip: Batocera's menu waits for the video to end, 90 seconds at most.")),
     ("Copy your own cartridges", "OSCR, Joey Jr, Retrode2, GBxCart RW", (
         "Put the cartridge in and plug the reader in. For an OSCR, read the cartridge first, then plug in its SD card.",
