@@ -26,7 +26,27 @@ Then open **Omakasera** in **Ports**, or press **F1** and look under **Applicati
 
 **Updates:** the version you have is at the bottom right of the home screen. When it opens, it checks for a newer version and offers **Update**, **Later** or **Skip this one**. Running the install line again updates it too. A copy installed by BUA or SBUA doesn't ask; their Updater does that.
 
-**Batocera 42 and newer.** The settings it uses were checked against the source of Batocera 42, 43, 44 and the one in development, and a weekly check looks for changes in new ones.
+### Which Batocera
+
+**Batocera 42 and newer.** 41 works with parts missing, and the app doesn't hide those yet.
+
+| Batocera | Works? | What's different |
+|---|---|---|
+| 44 and newer | Yes | Nothing |
+| 42, 43 | Yes | [PS3 and PS4 updates and DLC](#updates-and-dlc) need 44 |
+| 41 | Partly | See below |
+| 38 to 40 | Not tried | The installer doesn't refuse them, but has to find `xmlstarlet`. Expect what's missing on 41, and more |
+| 37 and older | No | They lack Batocera's services, which Omakasera needs |
+
+On Batocera 41:
+
+- 3DS games run in Citra, not Azahar. So there are no 3DS updates and DLC, and 3DS texture packs go where Citra doesn't look.
+- Keeping a Windows game's saves safe is offered, but does nothing.
+- ScummVM saves from another version are copied to a folder that ScummVM doesn't read there. Your originals stay.
+- `.rar` files and `.7z` files with a password can't be opened.
+- When an emulator crashes, it only says that it ended with an error.
+
+Only 41 and 44 were tried on real PCs. The rest comes from Batocera's source, where a weekly check looks for changes in new versions.
 
 ## What it does
 
