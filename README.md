@@ -6,7 +6,7 @@
 
 Some things in Batocera take a wiki page, a text editor and a lot of renaming. Omakasera does them from the couch with a controller, shows you what it's about to do, and can undo it.
 
-**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, find out why arcade games don't start, make original Xbox games start, shrink disc games, add HD texture packs, updates and DLC, play PS1 and PS2 discs from the drive, set up PC games and ports, play fan translations, bring saves over, and set up original controllers and Nintendo's wireless GameCube one for the Switch 2.
+**In short:** copy your own cartridges and discs into the right `roms` folder, fix multi-disc games, find out why arcade games don't start, make original Xbox games start, shrink disc games, add HD texture packs, updates and DLC, play PS1 and PS2 discs from the drive, set up PC games and ports, play fan translations, bring saves over, set up original controllers and Nintendo's wireless GameCube one for the Switch 2, and pick the video Batocera starts with.
 
 ![The home screen](images/home.png)
 
@@ -378,6 +378,24 @@ It was tested in a virtual machine with a pretend controller, not with a real on
 
 Nobody has tried these on real hardware yet. Some raphnet adapters' buttons are only known from Windows, and the app says so when it sets one up.
 
+### Splash videos
+
+| The usual way | With Omakasera |
+|---|---|
+| Find a video, look at it on a PC, and copy it to the `splash` folder | Choose **Splash videos**, watch one, press **Use it** |
+
+The video Batocera plays when it starts. There are 140 to choose from, many of them made by Snakervill, and the list shows who made each one when that's known. To show you one, Omakasera downloads it and plays it on the whole screen. It's deleted again when you close the app, unless you press **Use it**. None come with the app.
+
+- They go to `/userdata/splash`. Videos you copied there yourself show up too.
+- With several in there, Batocera picks a random one each time. To always see the same one, take the others out.
+- Batocera's menu opens when the video ends, or after 90 seconds, so a long one makes starting slower. Omakasera says how long each one is after you watched it.
+- Batocera doesn't look through links here, so the videos have to be on the main drive.
+- Some small boards only show a picture at the start. The choice isn't there on those.
+
+It hasn't been tried on a real Batocera machine yet.
+
+![Splash videos](images/splash.png)
+
 ### Undo
 
 Every change is written down before it's made. Undo puts them back one at a time, newest first. Deleting a texture pack is the exception, and it asks first.
@@ -408,9 +426,10 @@ Keep your games, updates, DLC and texture packs wherever you like and link them 
 - In Cemu's settings, one extra game folder.
 - In EmulationStation's own list of controllers, the profile of a controller you set up here.
 - In `system/configs/switch2-gamecube`, which wireless GameCube controllers you paired.
+- In `splash`, the videos you choose or take out.
 - One entry in Ports and one under F1. Batocera rebuilds that part of the system at every boot, so a small service puts the F1 entry's symlink back and exits. Nothing keeps running except a controller helper you turned on, and no overlay is saved.
 
-It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates, to get a texture pack you choose from its maker's page, to have Batocera's `winetricks` get a part for a Windows game, and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
+It has no games, BIOS files or keys, and doesn't download any. It only goes online for its own updates, to get a texture pack you choose from its maker's page, to list and download splash videos when you open them, to have Batocera's `winetricks` get a part for a Windows game, and to send a report when you press Send. You see all of it first, and names, logins and addresses are hidden. Batocera's own package tool also looks up game names online when you use it.
 
 ## Uninstall
 
