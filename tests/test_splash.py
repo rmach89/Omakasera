@@ -73,6 +73,8 @@ def test_list_add_and_undo(relay):
     assert sum("Panth" in s for s in seen) == 1                # not downloaded again
     mine, = splash.scan()
     assert mine["path"].read_bytes() == files[panther["name"]] and not mine["path"].is_symlink()
+    assert splash.add(found[0], say, threading.Event()) == "Arcade Punk Wars is in. Batocera picks one of your 2 at random"
+    core.undo(core.history()[0]["file"])
     splash.remove(mine)
     assert not splash.scan()
     core.undo(core.history()[0]["file"])
@@ -190,7 +192,7 @@ def test_failures_are_told(relay, monkeypatch):
         with monkeypatch.context() as m:
             m.setattr(a.stop, "clear", a.stop.set)             # Back, before the first piece arrived
             a.act("ok"), wait(a)
-        assert "Stopped" in a.dialog["text"] and not a.player and not splash.scan()
+        assert a.dialog["title"] == "Stopped" and a.dialog["text"] == "Nothing was changed." and not a.player and not splash.scan()
     splash.add(offer, say, threading.Event())
     a.look_splash()
     a.pick_mine({**a.splash[0], "path": splash.FOLDER / "gone.mp4"}, "Gone")

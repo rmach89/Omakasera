@@ -377,4 +377,7 @@ def test_back_stops_a_long_job(places):
     a.draw(), a.act("ok")
     assert not a.stop.is_set()
     a.act("back"), a.draw(), settle(a)
-    assert "Stopped" in a.dialog["text"] and not a.can_stop
+    assert (a.dialog["title"], a.dialog["text"]) == ("Stopped", "Nothing was kept.") and not a.can_stop
+    a.result = ("Stopped.", None)
+    a.finish_job()
+    assert (a.dialog["title"], a.dialog["text"]) == ("Stopped", "You stopped it.")

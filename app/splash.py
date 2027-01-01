@@ -137,7 +137,8 @@ def add(offer, say, stop):
         c.tree(target)
         FOLDER.mkdir(parents=True, exist_ok=True)
         shutil.move(video, target)
-    return f"{title(offer['name'])[0]} plays when Batocera starts"
+    name = title(offer["name"])[0]
+    return f"{name} is in. Batocera picks one of your {len(scan())} at random" if len(scan()) > 1 else f"{name} plays when Batocera starts"
 
 
 def remove(video):

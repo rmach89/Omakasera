@@ -237,7 +237,9 @@ class App:
         error, done = self.result
         self.result, self.busy, self.can_stop = None, None, False
         self.fresh()
-        if error:
+        if error and error.startswith("Stopped."):             # the player's own choice, so nothing went wrong
+            self.tell("Stopped", error.removeprefix("Stopped.").strip() or "You stopped it.")
+        elif error:
             self.tell("That didn't work", error)
         elif done:
             done()
@@ -1217,7 +1219,7 @@ class App:
 
     # ------------------------------------------------------------- splash videos
     def open_splash(self):
-        self.show("Splash videos", "Batocera plays one when it starts. With several, a different one each time", self.splash_items)
+        self.show("Splash videos", "Batocera plays one when it starts. With several, it picks one at random", self.splash_items)
 
     def look_splash(self):
         self.splash, self.past = splash.scan(), core.history()
