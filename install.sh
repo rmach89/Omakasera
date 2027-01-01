@@ -130,7 +130,7 @@ install() {
         mkdir "$TMP/new" && tar -xzf "$TMP/omakasera.tar.gz" -C "$TMP/new" || fail "The download is damaged. Try again."
         FROM=$(echo "$TMP"/new/*/app)
     fi
-    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py switch2gc.py starters.py slot2.py threeds.py patches.py saves.py moves.py versions.py carts.py drive.py playdisc.py packs.py sony.py images.py arcade.py laserdisc.py firmware.py winparts.py splash.py tools.py doctor.py hook.sh last.sh helpers-licenses.txt raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
+    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py closing.py pads.py report.py steamhelper.py switch2gc.py starters.py slot2.py threeds.py patches.py saves.py moves.py versions.py carts.py drive.py playdisc.py packs.py sony.py images.py arcade.py laserdisc.py firmware.py winparts.py splash.py tools.py doctor.py hook.sh last.sh helpers-licenses.txt raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
         [ -s "$FROM/$f" ] || fail "$f is missing from the download."
     done
     python3 - "$FROM" <<'CHECK' || fail "The download is damaged. Try again."
@@ -173,6 +173,7 @@ uninstall() {
     DOING=removed
     need python3
     close_app
+    [ -f "$APP/closing.py" ] && python3 "$APP/closing.py" off    # Hotkey + Start goes back to how each game had it
     if [ -f "$SERVICE" ]; then
         batocera-services stop omakasera
         batocera-services disable omakasera

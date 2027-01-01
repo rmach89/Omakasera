@@ -44,7 +44,7 @@ On Batocera 41 and older:
 - Windows games can get missing parts, but their saves can't be kept apart.
 - `.rar` files and `.7z` files with a password can't be opened.
 
-Only 41 and 44 were tried on real PCs. The rest comes from Batocera's source, where a weekly check looks for changes in new versions.
+Only 41 and 44 were tried on real PCs, and only with versions before 2.14.0. What fits the app to older Batocera versions, the new installer and Hotkey + Start are untried on any. The rest comes from Batocera's source, where a weekly check looks for changes in new versions.
 
 ## What it does
 
@@ -416,6 +416,25 @@ Tried on a real PC with Batocera 44: watching straight from the internet, closin
 
 ![Splash videos](images/splash.png)
 
+### Hotkey + Start closes everything
+
+| The usual way | With Omakasera |
+|---|---|
+| When a game or app ignores Hotkey + Start, pull the plug or stop it over SSH | Press Hotkey + Start again |
+
+Choose **Hotkey + Start** on the home screen, then **Make everything close**. It's only there while there's something to fix.
+
+- **The first press** does what it always did. On Batocera 41 it now also closes apps in Ports that have no button file, which nothing did there.
+- **The second press**, 3 seconds later or more, makes the game or app close. It gets 10 seconds to save and stop by itself. What you didn't save in the game is lost.
+- It works for every system, and for apps in Ports that bring buttons of their own, such as Lutris. Damaged button files, which can keep a game from starting, are put aside.
+- On Batocera 41, fixes you already have, such as a `.keys` file or a script for Windows games, aren't changed and go on working.
+- An app that puts its own button file back when it's updated shows up here again.
+- It needs a controller with a hotkey, and Batocera 41 or newer.
+
+It adds one entry to `system/configs/evmapy/any.keys`, Batocera's own file for buttons in all games, and changes Hotkey + Start in the `.keys` files that have their own. Undo and uninstalling put them back.
+
+**Not tried on a real machine yet**, neither Batocera 41 nor a newer one. On 41, a script of your own that closes games that hang can act on the same game. That does no harm: whichever comes first closes it.
+
 ### Undo
 
 Every change is written down before it's made. Undo puts them back one at a time, newest first. Deleting a texture pack is the exception, and it asks first.
@@ -440,6 +459,7 @@ Keep your games, updates, DLC and texture packs wherever you like and link them 
 - Disc games you shrink or make ready: the new file takes the place of the old one.
 - In the N64 emulator's settings, whether HD textures are on.
 - In Batocera's game lists, the hidden mark of the versions you hide.
+- For Hotkey + Start, `system/configs/evmapy/any.keys`, and the `.keys` files that have a Hotkey + Start of their own.
 - Patched copies of games, games you copy from your cartridges and discs, and saves you bring over or copy from one emulator to another.
 - Arcade games that Fix renames or moves to the folder they belong in. For games on another drive, that's a new folder there, such as `fbneo`, with a link to it in `roms`. Undo takes both away once they're empty.
 - Launch files, and folders and files that were moved or renamed for a PC game or port.

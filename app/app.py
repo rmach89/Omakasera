@@ -22,6 +22,7 @@ import pygame  # noqa: E402
 
 import core  # noqa: E402
 import discs  # noqa: E402
+import closing  # noqa: E402
 import doctor  # noqa: E402
 import helping  # noqa: E402
 import pads  # noqa: E402
@@ -74,6 +75,8 @@ PICTURES = {
               ".dnnnnnnnnnyyyy.", ".dddddddddyygyyy", "..d.d.d.d.yyyyyy", "...........yyyy.", "..........yy.yy.", "................", "................", "................"),
     "splash": ("................", "kwwkkwwkkwwkkwwk", "wwkkwwkkwwkkwwkk", "dddddddddddddddd", "dkkkkkkkkkkkkkkd", "dkkkkkkkkkkkkkkd", "dkkkkpkkkkkkkkkd", "dkkkkpppkkkkkkkd",
                "dkkkkpppppkkkkkd", "dkkkkpppppkkkkkd", "dkkkkpppkkkkkkkd", "dkkkkpkkkkkkkkkd", "dkkkkkkkkkkkkkkd", "dkkkkkkkkkkkkkkd", "dddddddddddddddd", "................"),
+    "closing": ("................", "......rrrr......", "......rrrr......", "...rr.rrrr.rr...", "..rrr.rrrr.rrr..", ".rrr..rrrr..rrr.", ".rrr..rrrr..rrr.", ".rrr..rrrr..rrr.",
+                ".rrr...rr...rrr.", ".rrr........rrr.", ".rrr........rrr.", "..rrr......rrr..", "..rrrrr..rrrrr..", "...rrrrrrrrrr...", ".....rrrrrr.....", "................"),
     "undo": ("................", ".....y..........", "....yy..........", "...yyyyyyyy.....", "..yyyyyyyyyyy...", "...yyyyyyyyyyy..", "....yy....yyyy..", ".....y.....yyy..",
              "............yyy.", "............yyy.", "...........yyyy.", "..........yyyy..", "...yyyyyyyyyyy..", "...yyyyyyyyyy...", "................", "................"),
     "help": ("................", ".....pppppp.....", "....pppppppp....", "...ppp....ppp...", "...ppp....ppp...", "..........ppp...", ".........ppp....", "........ppp.....",
@@ -117,6 +120,7 @@ class App:
         self.ports, self.packages, self.cias, self.slots = [], [], [], []
         self.sony, self.xbox, self.big, self.loose, self.firmware, self.wingames = [], [], [], [], [], []
         self.hacks, self.saves, self.moves, self.readers, self.drives, self.gbx, self.direct = [], [], [], [], [], None, []
+        self.hangs = []                                        # what Hotkey + Start can't close for sure
         self.splash, self.player, self.ended = None, None, None                  # the splash videos that are in, and the one that's being shown
         self.stop, self.can_stop = threading.Event(), False
         self.games = {}
@@ -221,6 +225,7 @@ class App:
         self.loose, self.wingames = images.xbox_folders(), winparts.games()
         self.xbox, self.big = images.xbox(), images.scan()
         self.past, self.splash = core.history(), splash.scan() if splash.available() else None
+        self.hangs = closing.scan()
         self.find_copies()
         self.pads, self.can_pair = pads.scan(), pads.can_pair()
 
@@ -336,6 +341,7 @@ class App:
              (f"{todo} TO SET UP", True) if todo else (f"{len(self.pads)} READY", False) if self.pads else ("PLUG ONE IN", False), self.open_pads),
             *([("splash", "Splash videos", "The video that plays when Batocera starts. Watch them here and pick yours.",
                 (f"{len(self.splash)} IN", False) if self.splash else ("PICK ONE", False), self.open_splash)] if self.splash is not None else []),
+            *([("closing", "Hotkey + Start", "Makes sure it closes every game and app, also one that hangs.", (f"{len(self.hangs)} TO FIX", True), self.open_closing)] if self.hangs else []),
             ("undo", "Undo", "Puts your last change back the way it was.", (f"{len(self.past)} SAVED", False) if self.past else ("NOTHING YET", False), self.open_undo),
             ("help", "Help", "How everything works, and a way to reach the developer.", ("HOW TO", False), self.open_help),
         ]
@@ -1324,6 +1330,22 @@ class App:
             self.tell("It stopped too early", "The video ended before its end. Try again, or press Use it, which downloads all of it first.")
         else:
             after()
+
+    # ------------------------------------------------------------- Hotkey + Start
+    def open_closing(self):
+        self.show("Hotkey + Start", "Press it once to close as usual, and again to make it close", self.closing_items)
+
+    def closing_items(self):
+        if not self.hangs:
+            return [{"label": "Hotkey + Start closes everything", "line": "If something stays open, wait 3 seconds and press it again", "tick": True}]
+        items = [{"label": "Make everything close", "go": True, "act": self.ask_closing}]
+        return items + [{"label": h["name"], "line": h["line"], "warn": True} for h in self.hangs]
+
+    def ask_closing(self):
+        broken = any(h["kind"] == "broken" for h in self.hangs)
+        self.ask("Fix Hotkey + Start?", "The first press closes a game as it does now. If it's still there after 3 seconds, press it again, and it's made to close. What you didn't save is lost then.|"
+                 "This changes Batocera's button files, not your games. " + ("Damaged ones are put aside. " if broken else "") + "Undo puts them back.",
+                 ("Fix", lambda: self.do(lambda: closing.fix(self.hangs), "Fixing...")), ("Cancel", None))
 
     # ------------------------------------------------------------- undo
     def open_undo(self):

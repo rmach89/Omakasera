@@ -124,6 +124,11 @@ TOPICS = (
         "When it's paired, press a button on it and wait a few seconds.",
         "It disconnects after 15 minutes without a touch. Press a button to connect it again.",
         "Tip: don't pair it in Batocera's own Bluetooth menu, that can't work. Undo turns the helper off.")),
+    ("Close a game that hangs", "Hotkey + Start", (
+        "Choose Hotkey + Start on the home screen, then Make everything close. When it isn't there, that's done already.",
+        "In a game or app, press Hotkey + Start as usual.",
+        "If it's still there after 3 seconds, press it again. It gets 10 seconds to save and stop, and then it's made to.",
+        "Tip: a controller without a hotkey can't do this. Set one in Batocera's main menu, under Controller Settings.")),
     ("Put something back", "Undo", (
         "Choose Undo. The newest change is on top.",
         "Choose it, then Undo.",

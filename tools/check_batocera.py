@@ -63,6 +63,14 @@ def main(root):
             tool = root / "package/batocera/core/batocera-desktopapps/toolbox" / name
             if not tool.exists() or '"--keep"' not in tool.read_text():
                 missing.append(f"the right-click tool {name}, with its --keep option")
+    swiss, hot = (next((p for p in root.glob(g) if p.is_file()), None) for g in ("package/batocera/core/batocera-scripts/scripts/batocera-es-swissknife", "package/batocera/utils/hotkeygen/**/hotkeygen.py"))
+    if number >= 41:
+        if not swiss or "--emupid" not in swiss.read_text():
+            missing.append("--emupid in batocera-es-swissknife, for Hotkey + Start")
+        if not hot or not re.search(r"""["']--send["']""", hot.read_text()):
+            missing.append("hotkeygen --send, for Hotkey + Start")
+        if not re.search(r"evmapy/any\.keys|EVMAPY / ['\"]any\.keys", text):
+            missing.append("the button file for all games, for Hotkey + Start")
     dolphin = root / "package/batocera/emulators/dolphin-emu/dolphin-emu.mk"
     if dolphin.exists() and "USE_MGBA=OFF" not in dolphin.read_text():
         print("::notice::Dolphin may now have its Game Boy Advance part, so GBA games in GameCube games could be possible.")
