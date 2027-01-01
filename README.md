@@ -392,7 +392,7 @@ The video Batocera plays when it starts. There are 140 to choose from, many of t
 - Batocera doesn't look through links here, so the videos have to be on the main drive.
 - Some small boards only show a picture at the start. The choice isn't there on those.
 
-It hasn't been tried on a real Batocera machine yet.
+Tried on a real PC with Batocera 44: watching, adding, taking out, Undo, and a video with sound at the start. Not tried yet: Batocera 42 and 43, other kinds of computers, and closing a video with a controller.
 
 ![Splash videos](images/splash.png)
 
