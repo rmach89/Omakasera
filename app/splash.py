@@ -45,7 +45,8 @@ def trouble():
     if FOLDER.is_symlink():
         return "The splash folder is a link, and Batocera doesn't look through that one"
     with contextlib.suppress(OSError):
-        if not re.search(r"^ *splash\.screen\.enabled *= *1 *$", BOOT.read_text(errors="replace"), re.M):
+        said = re.findall(r"^ *splash\.screen\.enabled *= *([01]) *$", BOOT.read_text(errors="replace"), re.M)
+        if "1" not in said if core.batocera() >= 41 else "0" in said:    # up to Batocera 40 they play unless it says 0
             return "They're off. Set splash.screen.enabled=1 in /boot/batocera-boot.conf"
     return None
 

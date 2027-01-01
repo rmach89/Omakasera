@@ -118,7 +118,7 @@ core.UNDOERS["slot2"] = _undo
 
 def bring_save(this, ds):
     """RetroArch keeps a DS save as .srm and melonDS as .sav. DeSmuME adds a note of its own at the end."""
-    old, new = core.SAVES / "nds" / f"{ds.stem}.srm", core.SAVES / "nds" / f"{ds.stem}.sav"
+    old, new = core.SAVES / "nds" / f"{ds.stem}.srm", core.melonds_saves() / f"{ds.stem}.sav"
     if new.exists() or not old.is_file():
         return
     data = old.read_bytes()
@@ -171,7 +171,7 @@ def start(ds, emulator):
         return
     RUN.mkdir(parents=True, exist_ok=True)
     name = f"{gba.stem} (slot 2)"                              # so it can't be taken for a DS game's save
-    rom, ours, theirs = RUN / f"{name}.gba", core.SAVES / "nds" / f"{name}.sav", gba_save(gba)
+    rom, ours, theirs = RUN / f"{name}.gba", core.melonds_saves() / f"{name}.sav", gba_save(gba)
     if gba.suffix.lower() == ".zip":
         with zipfile.ZipFile(gba) as z:
             inside = next((n for n in z.namelist() if n.lower().endswith(".gba")), None)

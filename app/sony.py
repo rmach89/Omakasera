@@ -48,6 +48,11 @@ def toolbox(system):
     return module
 
 
+def has_ps4():
+    """Whether anything here can install a PS4 package."""
+    return (starters.TOOLBOX / "ps4.toolbox").is_file()
+
+
 def key(path):
     s = Path(path).stat()
     return f"{Path(path).name}|{s.st_size}"
@@ -280,7 +285,7 @@ def hdd():
     if HDD.is_dir():
         return HDD
     raise core.Problem("Start any PS3 game once first, so RPCS3 makes its folders. Then try again." if starters.TOOLBOX.joinpath("ps3.toolbox").is_file() else
-                       "On Batocera 42 and 43, RPCS3 only takes these in its own window: press F1, open rpcs3-config under Applications, then File, Install Packages.")
+                       "Before Batocera 44, RPCS3 only takes these in its own window: press F1, open rpcs3-config under Applications, then File, Install Packages.")
 
 
 def ps3(one, say, stop):

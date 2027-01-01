@@ -47,14 +47,50 @@ register() {   # tells their Updater which version this is
 
 reload_games() { curl -s -m 10 http://127.0.0.1:1234/reloadgames >/dev/null 2>&1; }
 
-list_edit() {   # edit the Ports game list through a temporary file
-    xmlstarlet ed "$@" "$LIST" > "$LIST.omakasera" 2>/dev/null && [ -s "$LIST.omakasera" ] && mv "$LIST.omakasera" "$LIST"
-    local ok=$?
-    rm -f "$LIST.omakasera"
-    return $ok
+list_edit() {   # add, remove or find Omakasera in the Ports game list, and leave every other line as it is. Batocera itself has no xmlstarlet
+    python3 - "$1" "$LIST" <<'EDIT'
+import os, re, sys
+import xml.etree.ElementTree as ET
+what, file = sys.argv[1], os.path.realpath(sys.argv[2])
+try:
+    with open(file, "rb") as f:
+        old = f.read()
+except OSError:
+    old = b""
+if not old.strip():
+    old = b'<?xml version="1.0"?>\n<gameList/>\n'
+paths = lambda data: [g.findtext("path") for g in ET.fromstring(data).iter("game")]
+try:
+    before = paths(old)
+except ET.ParseError:
+    sys.exit(1)                                 # damaged: not ours to touch
+mine = "./Omakasera.sh"
+if what == "find" or (what == "add") == (mine in before):
+    sys.exit(0 if what != "find" or mine in before else 1)
+if what == "add":
+    entry = b"""\t<game>
+\t\t<path>./Omakasera.sh</path>
+\t\t<name>Omakasera</name>
+\t\t<desc>Leave the hard parts to it: multi-disc games, HD texture packs, and Wii U updates and DLC.</desc>
+\t\t<image>./images/omakasera-logo.png</image>
+\t</game>
+"""
+    new = re.sub(rb"<gameList\s*/>", b"<gameList>\n</gameList>", old)
+    at = new.rfind(b"</gameList>")
+    new = new[:at] + (b"" if new[:at].endswith(b"\n") else b"\n") + entry + new[at:]
+    after = before + [mine]
+else:
+    new = re.sub(rb"[ \t]*<game(?=[\s>])(?:(?!</game>).)*?<path>\s*\./Omakasera\.sh\s*</path>.*?</game>[ \t]*\r?\n?", b"", old, flags=re.S)
+    after = [p for p in before if p != mine]
+if paths(new) != after:
+    sys.exit(1)
+with open(file + ".omakasera", "wb") as f:
+    f.write(new)
+os.replace(file + ".omakasera", file)
+EDIT
 }
 
-listed() { [ -f "$LIST" ] && xmlstarlet sel -t -v "/gameList/game[path='./Omakasera.sh']/path" "$LIST" 2>/dev/null | grep -q .; }
+listed() { [ -f "$LIST" ] && list_edit find; }
 
 close_app() {   # it finishes a change it's in the middle of first
     [ -n "$OMAKASERA_UPDATING" ] && return 0    # the app itself is running this, and opens again after
@@ -77,7 +113,9 @@ install() {
         register "$VERSION"
         return
     fi
-    need python3 tar curl xmlstarlet batocera-services
+    BATOCERA=$(sed -n 's/^ *\([0-9][0-9]*\).*/\1/p' "${OMK_VERSION:-/usr/share/batocera/batocera.version}" 2>/dev/null | head -n 1)
+    [ "${BATOCERA:-999}" -ge 38 ] || fail "This is Batocera $BATOCERA, and Omakasera needs 38 or newer."
+    need python3 tar curl batocera-services
     python3 -c "import sys, pygame; sys.exit(sys.version_info < (3, 11))" >/dev/null 2>&1 || fail "This Batocera version is too old: Python 3.11 with pygame is needed."
 
     TMP=$(mktemp -d) || fail "There's no room for temporary files."
@@ -92,7 +130,7 @@ install() {
         mkdir "$TMP/new" && tar -xzf "$TMP/omakasera.tar.gz" -C "$TMP/new" || fail "The download is damaged. Try again."
         FROM=$(echo "$TMP"/new/*/app)
     fi
-    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py pads.py report.py steamhelper.py switch2gc.py starters.py slot2.py threeds.py patches.py saves.py moves.py versions.py carts.py drive.py playdisc.py packs.py sony.py images.py arcade.py laserdisc.py firmware.py winparts.py splash.py tools.py doctor.py hook.sh last.sh helpers-licenses.txt raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
+    for f in app.py core.py discs.py gameid.py textures.py update.py wiiu.py helping.py closing.py pads.py report.py steamhelper.py switch2gc.py starters.py slot2.py threeds.py patches.py saves.py moves.py versions.py carts.py drive.py playdisc.py packs.py sony.py images.py arcade.py laserdisc.py firmware.py winparts.py splash.py tools.py doctor.py hook.sh last.sh helpers-licenses.txt raphnet.txt run.sh service.sh omakasera.desktop Omakasera.sh.keys icon.png version.txt; do
         [ -s "$FROM/$f" ] || fail "$f is missing from the download."
     done
     python3 - "$FROM" <<'CHECK' || fail "The download is damaged. Try again."
@@ -123,25 +161,19 @@ CHECK
         && cp "$TMP/entry" "$ENTRY" && cp "$APP/Omakasera.sh.keys" "$ENTRY.keys" && cp "$APP/icon.png" "$LOGO" \
         || fail "The Ports entry couldn't be written."
     chmod a+x "$ENTRY"
-    [ -s "$LIST" ] || printf '<?xml version="1.0"?>\n<gameList/>\n' > "$LIST"
-    if ! listed; then
-        list_edit -s /gameList -t elem -n game -v "" \
-            -s '/gameList/game[last()]' -t elem -n path -v ./Omakasera.sh \
-            -s '/gameList/game[last()]' -t elem -n name -v Omakasera \
-            -s '/gameList/game[last()]' -t elem -n desc -v "Leave the hard parts to it: multi-disc games, HD texture packs, and Wii U updates and DLC." \
-            -s '/gameList/game[last()]' -t elem -n image -v ./images/omakasera-logo.png \
-            || echo "The Ports list couldn't be edited, so Omakasera shows there without its picture."
-    fi
+    list_edit add || echo "The Ports list couldn't be edited, so Omakasera shows there without its picture."
     reload_games
 
     register "$VERSION"
+    [ "${BATOCERA:-999}" -ge 41 ] || echo "Nobody has tried Omakasera on Batocera $BATOCERA yet. What you change with it can be undone."
     echo "Omakasera $VERSION is installed. Open it from Ports, or press F1 and look under Applications."
 }
 
 uninstall() {
     DOING=removed
-    need xmlstarlet
+    need python3
     close_app
+    [ -f "$APP/closing.py" ] && python3 "$APP/closing.py" off    # Hotkey + Start goes back to how each game had it
     if [ -f "$SERVICE" ]; then
         batocera-services stop omakasera
         batocera-services disable omakasera
@@ -155,7 +187,7 @@ uninstall() {
     done
     rm -f "/userdata/roms/psx/Play current disc.iso" "/userdata/roms/ps2/Play current disc.iso"    # it can't work without the app
     [ -f /usr/bin/melonDS.batocera ] && mv -f /usr/bin/melonDS.batocera /usr/bin/melonDS    # only if a DS game was cut off
-    [ -f "$LIST" ] && listed && list_edit -d "/gameList/game[path='./Omakasera.sh']"
+    [ -f "$LIST" ] && listed && list_edit remove
     rm -f "$ENTRY" "$ENTRY.keys" "$LOGO" "$SYSTEM/logs/omakasera.log" "$SYSTEM/logs/omakasera.old"
     # program files only; the undo history may hold the user's older texture packs and playlists
     for f in "$APP"/*; do

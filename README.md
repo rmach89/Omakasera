@@ -28,25 +28,23 @@ Then open **Omakasera** in **Ports**, or press **F1** and look under **Applicati
 
 ### Which Batocera
 
-**Batocera 42 and newer.** 41 works with parts missing, and the app doesn't hide those yet.
+**Batocera 41 and newer.** 38 to 40 should work too, but nobody has tried them. The app looks which version it's on, and leaves out what can't work there.
 
 | Batocera | Works? | What's different |
 |---|---|---|
 | 44 and newer | Yes | Nothing |
 | 42, 43 | Yes | [PS3 and PS4 updates and DLC](#updates-and-dlc) need 44 |
-| 41 | Partly | See below |
-| 38 to 40 | Not tried | The installer doesn't refuse them, but has to find `xmlstarlet`. Expect what's missing on 41, and more |
-| 37 and older | No | They lack Batocera's services, which Omakasera needs |
+| 41 | Yes | See below |
+| 38 to 40 | Not tried | The same as 41. They have no PS4 emulator, and on 38 the arcade check has no list for MAME 2003-Plus |
+| 37 and older | No | They lack Batocera's services, which Omakasera needs. The installer says so |
 
-On Batocera 41:
+On Batocera 41 and older:
 
-- 3DS games run in Citra, not Azahar. So there are no 3DS updates and DLC, and 3DS texture packs go where Citra doesn't look.
-- Keeping a Windows game's saves safe is offered, but does nothing.
-- ScummVM saves from another version are copied to a folder that ScummVM doesn't read there. Your originals stay.
+- 3DS games run in Citra, not Azahar. 3DS texture packs go to Citra, but there are no 3DS updates and DLC.
+- Windows games can get missing parts, but their saves can't be kept apart.
 - `.rar` files and `.7z` files with a password can't be opened.
-- When an emulator crashes, it only says that it ended with an error.
 
-Only 41 and 44 were tried on real PCs. The rest comes from Batocera's source, where a weekly check looks for changes in new versions.
+Only 41 and 44 were tried on real PCs, and only with versions before 2.14.0. What fits the app to older Batocera versions, the new installer and Hotkey + Start are untried on any. The rest comes from Batocera's source, where a weekly check looks for changes in new versions.
 
 ## What it does
 
@@ -208,7 +206,7 @@ It's the same layout the [Switch add-on](https://github.com/rmach89/switch_bua) 
 | PSP | The folder named after the game's ID, like `ULUS10000`, or a zip of it | Omakasera copies it to `saves/psp/PSP/GAME` |
 
 - Put them in `ps3-content`, `ps4-content`, `psvita-content` or `psp-content`, in `updates` or `dlc`, then press **Install**. It shows which game each one is for, and leaves out what isn't for a game you have.
-- **PS3 and PS4 need Batocera 44 or newer.** On 42 and 43, RPCS3 only installs in its own window: press F1, open rpcs3-config, then **File**, **Install Packages**.
+- **PS3 and PS4 need Batocera 44 or newer.** On older ones, RPCS3 only installs in its own window: press F1, open rpcs3-config, then **File**, **Install Packages**.
 - An update can become part of a PS3 or PS4 game's own file. Undo can't take that out, so keep the update and your original.
 - Vita games installed in Vita3K need a `.psvita` file to show up in the list. **PC games & ports** makes it.
 - Xbox 360 and Switch have managers of their own.
@@ -418,6 +416,25 @@ Tried on a real PC with Batocera 44: watching straight from the internet, closin
 
 ![Splash videos](images/splash.png)
 
+### Hotkey + Start closes everything
+
+| The usual way | With Omakasera |
+|---|---|
+| When a game or app ignores Hotkey + Start, pull the plug or stop it over SSH | Press Hotkey + Start again |
+
+Choose **Hotkey + Start** on the home screen, then **Make everything close**. It's only there while there's something to fix.
+
+- **The first press** does what it always did. On Batocera 41 it now also closes apps in Ports that have no button file, which nothing did there.
+- **The second press**, 3 seconds later or more, makes the game or app close. It gets 10 seconds to save and stop by itself. What you didn't save in the game is lost.
+- It works for every system, and for apps in Ports that bring buttons of their own, such as Lutris. Damaged button files, which can keep a game from starting, are put aside.
+- On Batocera 41, fixes you already have, such as a `.keys` file or a script for Windows games, aren't changed and go on working.
+- An app that puts its own button file back when it's updated shows up here again.
+- It needs a controller with a hotkey, and Batocera 41 or newer.
+
+It adds one entry to `system/configs/evmapy/any.keys`, Batocera's own file for buttons in all games, and changes Hotkey + Start in the `.keys` files that have their own. Undo and uninstalling put them back.
+
+**Not tried on a real machine yet**, neither Batocera 41 nor a newer one. On 41, a script of your own that closes games that hang can act on the same game. That does no harm: whichever comes first closes it.
+
 ### Undo
 
 Every change is written down before it's made. Undo puts them back one at a time, newest first. Deleting a texture pack is the exception, and it asks first.
@@ -442,6 +459,7 @@ Keep your games, updates, DLC and texture packs wherever you like and link them 
 - Disc games you shrink or make ready: the new file takes the place of the old one.
 - In the N64 emulator's settings, whether HD textures are on.
 - In Batocera's game lists, the hidden mark of the versions you hide.
+- For Hotkey + Start, `system/configs/evmapy/any.keys`, and the `.keys` files that have a Hotkey + Start of their own.
 - Patched copies of games, games you copy from your cartridges and discs, and saves you bring over or copy from one emulator to another.
 - Arcade games that Fix renames or moves to the folder they belong in. For games on another drive, that's a new folder there, such as `fbneo`, with a link to it in `roms`. Undo takes both away once they're empty.
 - Launch files, and folders and files that were moved or renamed for a PC game or port.

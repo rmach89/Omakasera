@@ -1,6 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The Help page: (what to do, a line about it, the steps). A last step that starts with "Tip:" gets no number."""
 
+import sony
+import splash
+import threeds
+import winparts
+
 TOPICS = (
     ("Make several discs one game", "Disc games", (
         "Copy all of a game's discs into its system's folder, with names that end in (Disc 1), (Disc 2) and so on.",
@@ -58,7 +63,7 @@ TOPICS = (
         "Copy the file to updates_dlc, in ps3-content, ps4-content, psvita-content or psp-content, then updates or dlc.",
         "Choose Updates & DLC, then Install.",
         "PS3 DLC with a licence: put its .rap or .edat file next to it.",
-        "Tip: PS3 and PS4 need Batocera 44 or newer. On 42 and 43, use File, Install Packages in rpcs3-config.")),
+        "Tip: PS3 and PS4 need Batocera 44 or newer. On older ones, use File, Install Packages in rpcs3-config.")),
     ("Install a 3DS update or DLC", "In Azahar", (
         "Copy the .cia file to updates_dlc/3ds-content/updates or dlc.",
         "Choose Updates & DLC, then Install.",
@@ -112,15 +117,36 @@ TOPICS = (
         "Plug in the cable, its receiver or its puck, and press the Steam button.",
         "Choose Controllers, then the Steam Controller.",
         "Unplug it and plug it back in when the app says so.",
-        "Tip: the 2026 one works best on Batocera 44 or newer. On 42 and 43 the app offers a helper.")),
+        "Tip: the 2026 one works best on Batocera 44 or newer. On older ones the app offers a helper.")),
     ("Use a Switch 2 GameCube controller", "Wireless, experimental", (
         "Choose Controllers, then Pair a Switch 2 GameCube controller, then Pair.",
         "Hold its small Sync button until the lights move.",
         "When it's paired, press a button on it and wait a few seconds.",
         "It disconnects after 15 minutes without a touch. Press a button to connect it again.",
         "Tip: don't pair it in Batocera's own Bluetooth menu, that can't work. Undo turns the helper off.")),
+    ("Close a game that hangs", "Hotkey + Start", (
+        "Choose Hotkey + Start on the home screen, then Make everything close. When it isn't there, that's done already.",
+        "In a game or app, press Hotkey + Start as usual.",
+        "If it's still there after 3 seconds, press it again. It gets 10 seconds to save and stop, and then it's made to.",
+        "Tip: a controller without a hotkey can't do this. Set one in Batocera's main menu, under Controller Settings.")),
     ("Put something back", "Undo", (
         "Choose Undo. The newest change is on top.",
         "Choose it, then Undo.",
         "Tip: they go back one at a time, newest first.")),
 )
+
+
+def topics():
+    """Only what can be done on this Batocera."""
+    off = set()
+    if not sony.has_ps4():
+        off.add("Turn PS3 or PS4 packages into games")
+    if not threeds.available():
+        off.add("Install a 3DS update or DLC")
+    if not splash.available():
+        off.add("Choose Batocera's start video")
+    for name, line, steps in TOPICS:
+        if name == "Help a Windows game along" and not winparts.can_keep():
+            line, steps = "Missing parts", tuple(s.replace("parts and saves", "parts") for s in steps if "its saves" not in s)
+        if name not in off:
+            yield name, line, steps

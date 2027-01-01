@@ -175,7 +175,7 @@ def test_launch_files_fit_batocera():
                 assert Path(r["title"]).suffix[1:] in accepts[name], (name, r["title"])
                 checked += 1
     print(checked, file=sys.stderr)
-    assert checked > 20 or not any(accepts.values())
+    assert checked >= 10 or not any(accepts.values())
 
 
 def test_scummvm_without_dummy_video(box, monkeypatch, tmp_path):

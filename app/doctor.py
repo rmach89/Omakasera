@@ -144,7 +144,7 @@ def trouble(said, wrong):
     ended = re.findall(r"Exiting (?:configgen|batocera-launch) with status (-?\d+)", said)
     signal = re.findall(r"terminated by signal \([^)\n]*?(\d+)\)", said)
     code = int(ended[-1]) if ended else 0
-    if signal and int(signal[-1]) in CRASHES or code - 128 in CRASHES:
+    if signal and int(signal[-1]) in CRASHES or code - 128 in CRASHES or -code in CRASHES:      # up to Batocera 41 it says -11 and no more
         return "The emulator crashed last time", "Some emulators also do that when you close a game. If you didn't close it, try another emulator for this game.", False
     if code:
         return "It ended with an error last time", f"The emulator gave error {code}. If you closed the game yourself, that means nothing.", False
@@ -192,7 +192,7 @@ def damaged(path):
             f.seek(little(0x120) * 0x200 + 0x188)
             flags = f.read(8)
         if len(flags) == 8 and not flags[7] & 4:
-            return "It's encrypted, and Azahar needs a decrypted copy."
+            return f"It's encrypted, and {'Citra' if core.citra() else 'Azahar'} needs a decrypted copy."
     elif ending == ".zip":
         try:
             with zipfile.ZipFile(path) as z:
@@ -252,8 +252,9 @@ def own_bios(system, emulator):
         names = {f.name.lower() for f in folder.iterdir()} if folder.is_dir() else set()
         return "DuckStation", "a PS1 BIOS in the bios folder, such as scph5501.bin", bool(names & PS1)
     if emulator == "pcsx2":
-        there = (folder / "ps2").iterdir() if (folder / "ps2").is_dir() else ()
-        return "PCSX2", "a PS2 BIOS in bios/ps2", any(f.is_file() and 4 << 20 <= f.stat().st_size <= 8 << 20 for f in there)
+        place = "bios/ps2" if core.batocera() >= 39 else "bios"
+        there = (core.USERDATA / place).iterdir() if (core.USERDATA / place).is_dir() else ()
+        return "PCSX2", f"a PS2 BIOS in {place}", any(f.is_file() and 4 << 20 <= f.stat().st_size <= 8 << 20 for f in there)
     if emulator == "xemu" and system == "xbox":
         gone = [n for n in ("mcpx_1.0.bin", "Complex_4627.bin") if not (folder / n).is_file()]
         return "xemu", f"{' and '.join(gone)} in the bios folder", not gone

@@ -167,7 +167,7 @@ def nds(game):
         return None
 
     def spot(name, ending):
-        path = core.SAVES / "nds" / f"{game.stem}{ending}"
+        path = use if ending == use.suffix else (core.melonds_saves() if ending == ".sav" else core.SAVES / "nds") / f"{game.stem}{ending}"
 
         def read():
             data = saves.raw("nds", path.read_bytes())
@@ -202,12 +202,19 @@ def dolphin(system, code, emulator):
     return (alone, [inside]) if emulator == "dolphin" else (inside, [alone])
 
 
-# ---------------------------------------------------------------- ScummVM: Batocera 42 looks one folder higher
+# ---------------------------------------------------------------- ScummVM: Batocera 40 and 41 look one folder deeper than the others
+def scummvm_folders():
+    """(where ScummVM looks now, where another Batocera had it look)"""
+    folders = core.SAVES / "scummvm", core.SAVES / "scummvm/saves"
+    return folders[::-1] if core.batocera() in (40, 41) else folders
+
+
 def scummvm(game):
     def spot(name, folder):
         files = [f for f in sorted(folder.glob("*")) if f.is_file() and f.stem == game]
         return Spot(name, files, lambda: {f.name: f.read_bytes() for f in files}, lambda parts: {folder / p: d for p, d in parts.items()})
-    return spot("ScummVM", core.SAVES / "scummvm"), [spot("ScummVM before Batocera 42", core.SAVES / "scummvm/saves")]
+    now, other = scummvm_folders()
+    return spot("ScummVM", now), [spot("ScummVM in another Batocera" if core.batocera() in (40, 41) else "ScummVM before Batocera 42", other)]
 
 
 # ---------------------------------------------------------------- all of them
@@ -224,7 +231,7 @@ def spots():
             if g["id"][:4] not in seen:
                 seen.add(g["id"][:4])
                 yield system, g["path"], g["name"], lambda system=system, g=g: dolphin(system, g["id"], core.emulator_of(system, Path(g["path"]).name)[0])
-    old = core.SAVES / "scummvm/saves"
+    old = scummvm_folders()[1]
     for name in sorted({f.stem for f in old.glob("*") if f.is_file() and re.fullmatch(r"\.s\d+", f.suffix)}) if old.is_dir() else ():
         yield "scummvm", name, name, lambda name=name: scummvm(name)
 
