@@ -84,6 +84,34 @@ def test_list_add_and_undo(relay):
     assert {k: v for k, v in after.items() if "logs/" not in k} == {k: v for k, v in before.items() if "logs/" not in k}
 
 
+def test_the_ones_you_have(relay, monkeypatch):
+    """The first screen says it only lists yours. In the whole list, new ones come first, and yours have a tick under any name."""
+    files, _ = relay
+    put(splash.FOLDER / NAMES[0], "another cut of it")         # by its name
+    put(splash.FOLDER / "splash.mp4", bytes(len(files["splash.mp4"])))      # the other name it has on GitHub, from before the file was packed anew
+    put(splash.FOLDER / "my own.mp4", files[NAMES[1]])         # by what's in it
+    put(splash.FOLDER / "else.mp4", bytes(len(files[NAMES[2]])))            # only as big
+    read = []
+    monkeypatch.setattr(splash, "checksum", lambda path, *a, real=splash.checksum: read.append(path.name) or real(path, *a))
+    pygame.init()
+    a = app.App(pygame.display.set_mode((640, 480)))
+    wait(a)
+    a.open_splash()
+    assert "only the 4 you have" in a.pages[-1]["items"][0]["line"] and len(a.pages[-1]["items"]) == 5
+    a.act("ok"), wait(a)
+    page = a.pages[-1]
+    assert page["note"] == "5 to choose from. The 2 you don't have come first"
+    assert [(i["label"], i["tick"]) for i in page["items"]] == [("Panthère Noir #1", False), ("Vintage 9", False), ("Arcade Punk Wars", True), ("Batocera 30-31's own", True), ("Vintage 10", True)]
+    page["items"][3]["act"]()
+    assert [o[0] for o in a.dialog["options"]] == ["Watch", "Take it out", "Cancel"]       # not a second one
+    assert set(read) <= {"my own.mp4", "else.mp4"}
+    a.dialog = None
+    for n in NAMES:
+        put(splash.FOLDER / n, files[n])
+    a.look_splash(), a.pages.pop(), a.open_videos(), wait(a)
+    assert a.pages[-1]["note"] == "5 to choose from. You have them all"
+
+
 def test_bad_downloads(relay):
     files, _ = relay
     offer = splash.offers()[0]

@@ -406,7 +406,7 @@ Nobody has tried these on real hardware yet. Some raphnet adapters' buttons are 
 
 The video Batocera plays when it starts. There are 140 to choose from, many of them made by Snakervill, and the list shows who made each one when that's known. **Watch** plays it on the whole screen, straight from the internet. On slow internet it can pause now and then. What came in is deleted again when you close the app, unless you press **Use it**. None come with the app.
 
-- They go to `/userdata/splash`. Videos you copied there yourself show up too.
+- They go to `/userdata/splash`. Videos you copied there yourself show up too. The first screen only lists the ones you have. **Get more splash videos** lists all of them, with the ones you don't have first.
 - With several in there, Batocera picks a random one each time. To always see the same one, take the others out.
 - Batocera's menu opens when the video ends, or after 90 seconds, so a long one makes starting slower. Omakasera says how long each one is after you watched it.
 - Batocera doesn't look through links here, so the videos have to be on the main drive.

@@ -76,7 +76,7 @@ TOPICS = (
         "To use another GBA game, change the cartridge here first.",
         "Tip: melonDS needs bios7.bin, bios9.bin and firmware.bin in the bios folder. Your GBA save is only read.")),
     ("Choose Batocera's start video", "Splash videos", (
-        "Choose Splash videos, then Get a splash video.",
+        "Choose Splash videos, then the first line, which lists all there are.",
         "Choose one, then Watch. Either button closes it.",
         "Choose Use it. It plays the next time Batocera starts.",
         "With several in, Batocera picks one at random. To take one out, choose it in Splash videos.",

@@ -3,6 +3,7 @@
 which ones there are to get, plays one before the player decides, and puts it there. None come with the app: the list and the videos
 come from the same relay as the reports, which reads them from github.com/rmach89/batosplash."""
 import contextlib
+import functools
 import hashlib
 import json
 import os
@@ -73,7 +74,7 @@ def scan():
         found = [p for p in FOLDER.iterdir() if p.suffix.lower() == ".mp4" and p.is_file() and not p.is_symlink()]
     except OSError:
         return []
-    return [{"name": p.name, "path": p, "size": p.stat().st_size} for p in sorted(found, key=lambda p: order(p.name))]
+    return [{"name": p.name, "path": p, "size": p.stat().st_size, "when": p.stat().st_mtime_ns} for p in sorted(found, key=lambda p: order(p.name))]
 
 
 def ask(what):
@@ -82,18 +83,35 @@ def ask(what):
 
 
 def offers():
-    """What there is to get: [{"name", "size", "sha"}]. The same video under two names is listed once."""
+    """What there is to get: [{"name", "size", "sha", "names"}]. The same video under two names is listed once, with both in names."""
     try:
         with ask("list") as reply:
             listed = json.loads(reply.read(2_000_000))["items"]
         found = {}
         for v in sorted(listed, key=lambda v: len(v["path"]), reverse=True):
             if re.fullmatch(r"[^/\\.\0][^/\\\0]*\.mp4", v["path"], re.I) and 0 < int(v["size"]) <= BIGGEST and re.fullmatch(r"[0-9a-f]{40}", v["sha"]):
-                found.setdefault(v["sha"], {"name": v["path"], "size": int(v["size"]), "sha": v["sha"]})
+                found.setdefault(v["sha"], {"name": v["path"], "size": int(v["size"]), "sha": v["sha"], "names": []})["names"].append(v["path"])
     except (OSError, ValueError, KeyError, TypeError) as e:
         core.log(f"splash: {e!r}")
         raise core.Problem(OFFLINE) from None
     return sorted(found.values(), key=lambda v: order(v["name"]))
+
+
+@functools.lru_cache(maxsize=1000)
+def checksum(path, size, when):
+    """The way GitHub names a file by what's in it. when: so that a changed file is read again."""
+    sum_ = hashlib.sha1(b"blob %d\0" % size, usedforsecurity=False)
+    with contextlib.suppress(OSError), path.open("rb") as f:
+        while piece := f.read(1 << 20):
+            sum_.update(piece)
+    return sum_.hexdigest()
+
+
+def here(offer, have):
+    """The one in have, from scan(), that is this video, also under another name. Only files of just its size are read."""
+    same = [v for v in have if v["size"] == offer["size"]]
+    return next((v for v in have if v["name"] == offer["name"]), None) or next((v for v in same if v["name"] in offer["names"]), None) \
+        or next((v for v in same if checksum(v["path"], v["size"], v["when"]) == offer["sha"]), None)
 
 
 def tidy():
