@@ -21,6 +21,7 @@ import report
 FOLDER, PREVIEW = core.USERDATA / "splash", core.DATA / "preview"
 SCRIPT = Path(os.environ.get("OMK_SPLASH_SCRIPT", "/etc/init.d/S28splash"))
 BOOT = Path(os.environ.get("OMK_BOOT_CONF", "/boot/batocera-boot.conf"))
+SAID = core.DATA / "mpv.log"                                   # what the player had to say, for when it doesn't work
 BIGGEST = 200_000_000
 SHORT = {"DBZ", "EDM", "GPU", "UFO", "DC", "TV"}               # words that stay in capitals
 OFFLINE = "The splash videos can't be reached right now. Check that this computer is online, or try again later."
@@ -168,11 +169,20 @@ def seconds(path):
 
 def play(path):
     """Show it on the whole screen with mpv, which Batocera itself plays it with. Any of the usual keys closes it."""
+    # only options every mpv has: Batocera's is built without Lua, and one that goes with that, like --no-osc, keeps it from opening
     keys = core.DATA / "mpv-keys.conf"
     core.write_atomic(keys, b"".join(b"%s quit\n" % k for k in (b"ESC", b"ENTER", b"KP_ENTER", b"SPACE", b"BS", b"MBTN_LEFT")))
     try:
-        return subprocess.Popen([os.environ.get("OMK_MPV", "mpv"), "--no-config", "--really-quiet", "--fullscreen", "--ontop", "--no-osc", "--hwdec=auto-safe",
-                                 f"--input-conf={keys}", str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        with SAID.open("wb") as said:
+            return subprocess.Popen([os.environ.get("OMK_MPV", "mpv"), "--no-config", "--msg-level=all=error", "--fullscreen", "--ontop", "--hwdec=auto-safe",
+                                     f"--input-conf={keys}", str(path)], stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT)
     except OSError as e:
         core.log(f"mpv: {e!r}")
         raise core.Problem("The video player that comes with Batocera didn't open.") from None
+
+
+def said():
+    try:
+        return SAID.read_text(errors="replace").strip()[-600:]
+    except OSError:
+        return ""

@@ -120,7 +120,10 @@ def test_an_old_relay(monkeypatch):
 
 def test_by_controller(relay, monkeypatch, tmp_path):
     mpv = put(tmp_path / "mpv", f"""#!/bin/sh
-for f; do :; done
+for f; do case "$f" in
+    --no-config|--msg-level=*|--fullscreen|--ontop|--hwdec=*|--input-conf=*|/*) ;;
+    *) echo "Error parsing commandline option $f: option not found"; exit 1 ;;    # as Batocera's mpv does, which has no Lua
+esac; done
 trap 'kill $!; exit 4' TERM
 echo "$f" >> {tmp_path}/played
 sleep 30 &
@@ -162,9 +165,38 @@ wait
     a.act("back"), a.draw()
     a.act("down"), a.act("ok"), a.act("right"), a.act("ok"), wait(a)
     assert not splash.scan() and a.cards()[7][3][0] == "PICK ONE"
-    monkeypatch.setenv("OMK_MPV", "/bin/false")
-    a.watch("x.mp4", lambda: None), a.player[0].wait(), a.watched()
-    assert "couldn't show" in a.dialog["text"]
+    a.watch("--no-osc", lambda: None), a.player[0].wait(), a.watched()
+    assert "closed with an error" in a.dialog["text"] and "--no-osc: option not found" in core.LOG.read_text()
+
+
+def test_failures_are_told(relay, monkeypatch):
+    """A download that fails or is stopped says so, for Watch and Use it, and so does a video that can't be taken out."""
+    files, _ = relay
+    monkeypatch.setattr(splash, "play", lambda path: pytest.fail("played nothing"))
+    pygame.init()
+    a = app.App(pygame.display.set_mode((640, 480)))
+    wait(a)
+    offer = splash.offers()[0]
+    good = files[offer["name"]]
+    for button in (0, 1):
+        files[offer["name"]] = good[:-1] + b"?"
+        a.pick_video(offer, "Arcade Punk Wars")
+        a.dialog["sel"] = button
+        a.act("ok"), wait(a)
+        assert a.dialog["title"] == "That didn't work" and "damaged" in a.dialog["text"] and not a.player
+        files[offer["name"]] = good
+        a.pick_video(offer, "Arcade Punk Wars")
+        a.dialog["sel"] = button
+        with monkeypatch.context() as m:
+            m.setattr(a.stop, "clear", a.stop.set)             # Back, before the first piece arrived
+            a.act("ok"), wait(a)
+        assert "Stopped" in a.dialog["text"] and not a.player and not splash.scan()
+    splash.add(offer, say, threading.Event())
+    a.look_splash()
+    a.pick_mine({**a.splash[0], "path": splash.FOLDER / "gone.mp4"}, "Gone")
+    a.dialog["sel"] = 1
+    a.act("ok"), wait(a)
+    assert a.dialog["title"] == "That didn't work" and len(splash.scan()) == 1
 
 
 HARNESS = '''import {createServer} from "http"; import {pathToFileURL} from "url"; import {copyFileSync} from "fs";

@@ -733,12 +733,12 @@ class App:
             try:
                 fn(say, self.stop)
             finally:
-                if look:
+                if look:                                       # no return in here: that would swallow what went wrong
                     look()
-                    return
-                say("Looking...")
-                self.found = discs.scan()
-                self.rescan()
+                else:
+                    say("Looking...")
+                    self.found = discs.scan()
+                    self.rescan()
         self.stop.clear()
         self.job(work, done, busy)
         self.can_stop = True
@@ -1283,8 +1283,8 @@ class App:
             return
         self.player, self.dirty = None, True
         if player.returncode and not self.closing:             # closed by us, it ends with a number too
-            core.log(f"mpv ended with {player.returncode}")
-            self.tell("That didn't work", "The video player that comes with Batocera couldn't show this one.")
+            core.log(f"mpv ended with {player.returncode}: {splash.said()}")
+            self.tell("That didn't work", "Batocera's video player closed with an error. Send a report from Help, and the reason goes along.")
         else:
             after()
 
