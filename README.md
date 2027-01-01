@@ -323,6 +323,8 @@ To know how the last game went when you open Omakasera from Ports, it keeps a co
 
 On a real PC with Batocera 44 it gave the right answer for an arcade game that doesn't start and for a game that was made to crash, and no false alarm for one that was closed normally. Emulators outside RetroArch, a controller, and adding a copy of a BIOS file have only passed automatic tests.
 
+The list shows the files Batocera accepts for each system, and discs, ROMs and archives of another kind, so you can find out why those don't show up.
+
 ### PC games and ports
 
 | The usual way | With Omakasera |
@@ -392,7 +394,7 @@ The video Batocera plays when it starts. There are 140 to choose from, many of t
 - Batocera doesn't look through links here, so the videos have to be on the main drive.
 - Some small boards only show a picture at the start. The choice isn't there on those.
 
-Tried on a real PC with Batocera 44: watching, adding, taking out, Undo, and a video with sound at the start. Not tried yet: Batocera 42 and 43, other kinds of computers, and closing a video with a controller.
+Tried on a real PC with Batocera 44: watching, closing, adding, taking out, Undo, and a video with sound at the start. Playing straight from the internet was only tried on a Linux PC so far, and Batocera 42 and 43 and other kinds of computers not at all.
 
 ![Splash videos](images/splash.png)
 
